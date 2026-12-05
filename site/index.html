@@ -703,14 +703,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796510617146"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796510617146"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796510617146"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796510617146"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796510617146"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796510617146"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796510617146"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796510617146"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796510991677"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796510991677"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796510991677"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796510991677"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796510991677"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796510991677"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796510991677"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796510991677"><\/script>');
 </script>
 <script>
 (() => {
@@ -6431,7 +6431,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1796510617146"><\/script>');
     // (not recording: the sim's Mario starts asleep where the sleeper lies, at his sleep_wait phase, and
     // the pad wakes him; a recording starts from the stage's own start so the ghost replays in sync)
     const sp = sleepMario && sleepMario.visible && !sleepMario.userData.livePosed && sleepMario.userData.phase != null ? sleepMario.userData.phase : null;
-    return { t: 0, ghost: null, api: RAW, live: { area: a, episode: e, frames: livePad.frames, pad: readLivePad, reset: livePad.reset, record: livePad.rec, sleepPhase: livePad.rec ? null : sp, yoshi: !!livePad.yoshi } };
+    return { t: 0, ghost: null, api: RAW, live: { area: a, episode: e, frames: livePad.frames, pad: readLivePad, reset: livePad.reset, record: livePad.rec, sleepPhase: livePad.rec ? null : sp, yoshi: !!($('optYoshi') && $('optYoshi').checked) } };
   }
   // the Play button while live play runs: "Restart level" (back to Play / Pause when it ends)
   var playRestart = false;
@@ -6446,6 +6446,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1796510617146"><\/script>');
     livePad.yoshi = $('optYoshi').checked;
     if (livePad.active) { livePad.reset++; livePad.frames = 0; livePad.clock = 0; }
   });
+  livePad.yoshi = !!($('optYoshi') && $('optYoshi').checked);
   function livePlayButton() {
     const on = !!livePad.active, b = $('play');
     if (on === playRestart) return;
@@ -9270,7 +9271,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796510617146';
+  const BUILD_STAMP = '1796510991677';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {

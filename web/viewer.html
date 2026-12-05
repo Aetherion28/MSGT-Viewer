@@ -6431,7 +6431,7 @@ document.write('<script src="' + V2 + 'hud.js"><\/script>');
     // (not recording: the sim's Mario starts asleep where the sleeper lies, at his sleep_wait phase, and
     // the pad wakes him; a recording starts from the stage's own start so the ghost replays in sync)
     const sp = sleepMario && sleepMario.visible && !sleepMario.userData.livePosed && sleepMario.userData.phase != null ? sleepMario.userData.phase : null;
-    return { t: 0, ghost: null, api: RAW, live: { area: a, episode: e, frames: livePad.frames, pad: readLivePad, reset: livePad.reset, record: livePad.rec, sleepPhase: livePad.rec ? null : sp, yoshi: !!livePad.yoshi } };
+    return { t: 0, ghost: null, api: RAW, live: { area: a, episode: e, frames: livePad.frames, pad: readLivePad, reset: livePad.reset, record: livePad.rec, sleepPhase: livePad.rec ? null : sp, yoshi: !!($('optYoshi') && $('optYoshi').checked) } };
   }
   // the Play button while live play runs: "Restart level" (back to Play / Pause when it ends)
   var playRestart = false;
@@ -6446,6 +6446,7 @@ document.write('<script src="' + V2 + 'hud.js"><\/script>');
     livePad.yoshi = $('optYoshi').checked;
     if (livePad.active) { livePad.reset++; livePad.frames = 0; livePad.clock = 0; }
   });
+  livePad.yoshi = !!($('optYoshi') && $('optYoshi').checked);
   function livePlayButton() {
     const on = !!livePad.active, b = $('play');
     if (on === playRestart) return;
