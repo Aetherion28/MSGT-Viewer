@@ -1568,6 +1568,7 @@ export class PlayerMario extends TMarioSim {
      * phase), so the pad wakes him (wakeup: sleep_end) the way the game does.
      */
     sleepingStart(phase: number) {
+        if (this.isUnUsualStageStart()) return true;
         this.startCommon(null, 0);
         if (this.mGroundPlane && this.mFloorPosition.y > -1e8 && this.mFloorPosition.y <= this.pos.y + 25) this.pos.y = this.mFloorPosition.y;
         this.mVel.set(0, 0, 0); this.mForwardVel = 0;

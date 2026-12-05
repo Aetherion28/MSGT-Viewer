@@ -300,6 +300,8 @@ export class TinKoopa extends SpineEnemy {
     jointIndexTable: number[] = [];
     /** the joints' world matrices as the last calc left them */
     joints: mat4[] | null = null;
+    /** Match LIVE_FLAG_ENABLE_CLIPPING off so root-joint bbox never culls the 4000u boss. */
+    noCullWhole = true;
     constructor(w: World, name = 'メカクッパ') {
         super(w, name);
         this.onLiveFlag(LF.UNK10);

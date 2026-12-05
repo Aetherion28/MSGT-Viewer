@@ -316,7 +316,8 @@ function merryWarpPos(arc: Arc, pos: number[], rot: number[], scale: number[]): 
         if (ji < 0) return null;
         const j = m.jointsWorld[ji];
         const lx = j[3] * scale[0], ly = j[7] * scale[1], lz = j[11] * scale[2];
-        const rm = bmd.eulerMatrix(rot[0], rot[1], rot[2]);
+        const D = Math.PI / 180;
+        const rm = bmd.eulerMatrix(rot[0] * D, rot[1] * D, rot[2] * D);
         return [
             pos[0] + rm[0] * lx + rm[1] * ly + rm[2] * lz,
             pos[1] + rm[3] * lx + rm[4] * ly + rm[5] * lz - 600,

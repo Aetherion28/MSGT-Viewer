@@ -1197,7 +1197,7 @@ export class LiveRunner extends SimRunner {
             try { this.build(sceneName, scene, L.area, L.episode, L, sp); }
             catch (e) { this.error = e; this.stage = null; console.warn('[live] stage', e); return false; }
             const D = this.stage!.director;
-            if (sp != null && D && (D.hasStartCamera || D.map === 1 && (D.timing as any).plazaDemo || [2, 3, 4, 5, 6, 8, 9, 0x34].includes(D.map))) {
+            if (sp != null && D && (D.hasStartCamera || D.map === 1 && (D.timing as any).plazaDemo || [2, 3, 4, 5, 6, 8, 9, 0x10, 0x2C, 0x34, 0x39, 0x3A].includes(D.map))) {
                 // (the stage has its intro: it starts from the stage's own start after it, not asleep)
                 D.timing.sleepPhase = null;
                 const prev = -1, area = L.area;

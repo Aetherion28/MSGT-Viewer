@@ -50,6 +50,7 @@ import { CLASSES } from './game/scene.js';
 import { LiveActor, HitActor, MActor, AnmData, LF, HF, HC, IDX } from './game/engine.js';
 import { Mtx, V3 } from './game/math.js';
 import { ModelGate } from './game/mapobj/modelgate.js';
+import { MapObjGeneral, GS } from './game/mapobj/general.js';
 import { ShiningStone } from './game/mapobj/mamma.js';
 import { BathWaterManager } from './game/bathwater.js';
 import { mapJoints, MapJointModel, pollutionJoints } from './game/mapevent.js';
@@ -737,7 +738,9 @@ export class GameLayer {
         const r = this.renderer!;
         if (this.boundGroup !== group) {
             this.dropMirrors(this.mirrors);
-            this.mirrors = []; this.byObj.clear(); this.actorModels = [];
+            const old = new Set(this.mirrors.map((m) => m.inst));
+            this.mirrors = []; this.byObj.clear();
+            this.actorModels = this.actorModels.filter((x) => !old.has(x));
             this.boundGroup = group;
         }
         if (!group) return;
@@ -929,38 +932,6 @@ export class GameLayer {
         // TMapObjBase::perform; from any other viewpoint everything is drawn as before.
         const cc = st && st.world ? (st.world as any).clipCamera : null, vc = this.viewCam;
         const gameView = !!(cc && vc && Math.abs(vc.position.x - cc.pos[0]) + Math.abs(vc.position.y - cc.pos[1]) + Math.abs(vc.position.z - cc.pos[2]) < 1);
-        const fmtP = (v: number) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
-        // the viewer's stand-ins (also include placed simulated actors whose mactor was temporarily dropped/buried)
-        this.simPlaces.clear();
-        for (const d of list) this.simPlaces.add(d.type + '|' + d.place.map(fmtP).join(','));
-        if (st && st.objects && st.nodeOf) {
-            for (const o of st.objects as any[]) {
-                const n = st.nodeOf.get(o);
-                if (!n || !n.type || !CLASSES.has(n.type)) continue;
-                const lp = o.loadPos || o.initialPos || o.pos;
-                if (lp && lp.x !== undefined) this.simPlaces.add(n.type + '|' + [lp.x, lp.y, lp.z].map(fmtP).join(','));
-            }
-        }
-        if (group) group.traverse((o: any) => {
-            // the Bianco windmill's blocks (objparts.ts windmillBlocks: the viewer's stand-ins riding the
-            // wheel): the sim makes the game's own (bigWindmillBlock, code-made: no scene place to match)
-            if (o.userData && o.userData.move && o.userData.move.orbit) {
-                if (st) { if (!o.userData.simHidden) { o.visible = false; o.userData.simHidden = true; } }
-                else if (o.userData.simHidden) { o.visible = true; o.userData.simHidden = false; }
-                return;
-            }
-            const b = o.userData && o.userData.base;
-            if (!b || !o.userData.type || !CLASSES.has(o.userData.type)) return;
-            const k = o.userData.type + '|' + b.p.map(fmtP).join(',');
-            // (the viewer's Chain Chomp and Gooper Blooper keep parts as separate nodes)
-            const bw = o.userData.bw, bg = o.userData.bg;
-            const parts: any[] = [
-                ...(bw ? [bw.pkNode, ...(bw.links || [])] : []),
-                ...(bg ? [...(bg.parts || []), bg.kolk, bg.kolkBreak, bg.ball] : []),
-            ].filter(Boolean);
-            if (st && this.simPlaces.has(k)) { o.visible = false; o.userData.simHidden = true; for (const p of parts) p.visible = false; }
-            else if (o.userData.simHidden) { o.visible = true; o.userData.simHidden = false; for (const p of parts) p.visible = true; }
-        });
         // the game's models
         const seen = new Set<LiveActor>();
         const made: J3DModelInstanceSimple[] = [];
@@ -1114,7 +1085,7 @@ export class GameLayer {
                     }
                 }
             }
-            inst.visible = this.live && this.showObjects && a.drawn() && !(gameView && (a as any).liveFlag & LF.CLIPPED_OUT);
+            inst.visible = this.live && (this.showObjects || !!(a as any).isPlayerAttachment) && a.drawn() && !(gameView && (a as any).liveFlag & LF.CLIPPED_OUT);
             const twin = (m as any).twin as J3DModelInstanceSimple | undefined;
             if (twin) twin.visible = inst.visible;
             const parts = (m as any).parts as { inst: J3DModelInstanceSimple; joint: number }[] | undefined;
@@ -1247,6 +1218,43 @@ export class GameLayer {
         const stale: LiveActor[] = [];
         for (const a of this.simMirrors.keys()) if (!seen.has(a)) stale.push(a);
         if (stale.length) this.dropSimMirrors(stale);
+        // the viewer's stand-ins: hide only when the sim has an instantiated mirror or the actor is
+        // intentionally buried (MapObjGeneral GS.BURIED) / dead / hidden — keep static fallback if
+        // load() or makeInstance() failed.
+        const fmtP = (v: number) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
+        this.simPlaces.clear();
+        for (const d of list) if (d.type && this.simMirrors.has(d.a)) this.simPlaces.add(d.type + '|' + d.place.map(fmtP).join(','));
+        if (st && st.objects && st.nodeOf) {
+            for (const o of st.objects as any[]) {
+                const buried = !o.mactor && o instanceof MapObjGeneral && o.state === GS.BURIED;
+                const gone = o instanceof LiveActor && (o.liveFlag & (LF.DEAD | LF.HIDDEN)) !== 0;
+                if (!buried && !gone) continue;
+                const n = st.nodeOf.get(o);
+                if (!n || !n.type || !CLASSES.has(n.type)) continue;
+                const oa = o as any, lp = oa.loadPos || oa.initialPos || oa.pos;
+                if (lp && lp.x !== undefined) this.simPlaces.add(n.type + '|' + [lp.x, lp.y, lp.z].map(fmtP).join(','));
+            }
+        }
+        if (group) group.traverse((o: any) => {
+            // the Bianco windmill's blocks (objparts.ts windmillBlocks: the viewer's stand-ins riding the
+            // wheel): the sim makes the game's own (bigWindmillBlock, code-made: no scene place to match)
+            if (o.userData && o.userData.move && o.userData.move.orbit) {
+                if (st) { if (!o.userData.simHidden) { o.visible = false; o.userData.simHidden = true; } }
+                else if (o.userData.simHidden) { o.visible = true; o.userData.simHidden = false; }
+                return;
+            }
+            const b = o.userData && o.userData.base;
+            if (!b || !o.userData.type || !CLASSES.has(o.userData.type)) return;
+            const k = o.userData.type + '|' + b.p.map(fmtP).join(',');
+            // (the viewer's Chain Chomp and Gooper Blooper keep parts as separate nodes)
+            const bw = o.userData.bw, bg = o.userData.bg;
+            const parts: any[] = [
+                ...(bw ? [bw.pkNode, ...(bw.links || [])] : []),
+                ...(bg ? [...(bg.parts || []), bg.kolk, bg.kolkBreak, bg.ball] : []),
+            ].filter(Boolean);
+            if (st && this.simPlaces.has(k)) { o.visible = false; o.userData.simHidden = true; for (const p of parts) p.visible = false; }
+            else if (o.userData.simHidden) { o.visible = true; o.userData.simHidden = false; for (const p of parts) p.visible = true; }
+        });
     }
 
     /**
@@ -1282,7 +1290,7 @@ export class GameLayer {
             let p = this.simModelProxies.get(sg.mactor);
             if (!p) {
                 const c1 = sg.unk154 as number[] | undefined;
-                p = { mactor: sg.mactor, baseTR: B, scale: { x: 1, y: 1, z: 1 }, drawn: () => !!(this.surfRig && this.surfRig.surfGesso === sg), tevColor1: c1 } as any as LiveActor;
+                p = { mactor: sg.mactor, baseTR: B, scale: { x: 1, y: 1, z: 1 }, drawn: () => !!(this.surfRig && this.surfRig.surfGesso === sg), tevColor1: c1, isPlayerAttachment: true } as any as LiveActor;
                 this.simModelProxies.set(sg.mactor, p);
             }
             // (surfgeso_run1, run on: the item it came from is gone)
@@ -1297,7 +1305,7 @@ export class GameLayer {
             const m = P.mTorocco as MActor;
             let p = this.simModelProxies.get(m);
             if (!p) {
-                p = { mactor: m, get baseTR() { return P.toroccoTR; }, scale: { x: 1, y: 1, z: 1 }, drawn: () => true } as any as LiveActor;
+                p = { mactor: m, get baseTR() { return P.toroccoTR; }, scale: { x: 1, y: 1, z: 1 }, drawn: () => true, isPlayerAttachment: true, noCullWhole: true } as any as LiveActor;
                 this.simModelProxies.set(m, p);
             }
             out.push({ a: p, type: '', place: [P.pos.x, P.pos.y, P.pos.z] });
@@ -1959,9 +1967,12 @@ function findLight(r: SunshineRenderer, name: string) {
 /** GXSetChanAmbColor(GX_COLOR0A0, …): the light group's ambient colour on the models' materials. */
 function setAmbient(models: J3DModelInstanceSimple[], amb: { r: number, g: number, b: number, a: number } | null) {
     if (!amb) return;
-    const c = { r: amb.r / 255, g: amb.g / 255, b: amb.b / 255, a: amb.a / 255 };
+    const r = amb.r / 255, g = amb.g / 255, b = amb.b / 255, a = amb.a / 255;
     for (const m of models)
-        for (const mi of m.materialInstances) mi.materialData.material.colorAmbRegs[0] = { ...c };
+        for (const mi of m.materialInstances) {
+            const prev = mi.materialData.material.colorAmbRegs[0];
+            mi.materialData.material.colorAmbRegs[0] = { r, g, b, a: amb.a > 0 ? a : (prev ? prev.a : 1) };
+        }
 }
 
 (window as any).GameLayer = GameLayer;
