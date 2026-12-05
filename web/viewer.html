@@ -513,7 +513,6 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
       <button id="play" class="primary" aria-label="Play">Play</button>
       <button id="delSave" hidden aria-label="Delete save file">Delete save</button>
       <button id="ctrlBtn" class="tool" hidden title="Keyboard and controller buttons for live play">Controls</button>
-      <button id="yoshiBtn" class="tool" hidden aria-pressed="false" title="Spawn the Yoshi egg where it belongs in this stage">Yoshi</button>
       <button id="fwd" title="Forward one frame (.)" aria-label="Forward one frame">+1f</button>
       <button id="shareBtn" class="tool" title="Copy a link to this view (ghost, time and camera)">Share</button>
       <button id="clipBtn" class="tool" title="Make a clip: pick a stretch around this moment and save it as a video">Clip</button>
@@ -596,6 +595,7 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
       <label title="The coloured circle at each ghost's feet that tells ghosts apart"><input type="checkbox" id="optRing" checked> Show ghost circles</label>
       <label title="Only how Mario looks: the replay still uses Mario's own body and hit sizes. The other models come from your disc">Mario's model <select id="optSkin"><option value="mario">Mario</option><option value="shadow">Shadow Mario</option><option value="piantissimo">Il Piantissimo</option><option value="bigdaddy">Blooper-racing Pianta</option><option value="bowser">Bowser</option><option value="bowserjr">Bowser Jr.</option><option value="cataquack">Cataquack</option></select></label>
       <label><input type="checkbox" id="optObjects" checked> Show objects</label>
+      <label title="Spawn the Yoshi egg where it belongs in this stage during live play"><input type="checkbox" id="optYoshi"> Yoshi</label>
       <label title="The game's water mirrors: Bianco Hills, Gelato Beach, Pinna Park and Hotel Delfino reflect the scenery and Mario. Experimental: not yet checked against the game, so it may not look the same."><input type="checkbox" id="optMirror"> Water reflections (experimental)</label>
       <div class="discLine">Disc: <span class="discInfo" id="discInfo">none loaded</span> <span class="discInfo" id="padInfo" hidden></span> <span class="discInfo" id="padRec" hidden></span></div>
       <label title="The game's HUD from the disc (life meter, coins, Shines, blue and red coins, FLUDD's tank) and the stage's opening words"><input type="checkbox" id="optHud" checked disabled> Show HUD</label>
@@ -6435,16 +6435,15 @@ document.write('<script src="' + V2 + 'hud.js"><\/script>');
     $('delSave').textContent = 'Save deleted';
     setTimeout(() => { $('delSave').textContent = 'Delete save'; }, 2000);
   });
-  $('yoshiBtn').addEventListener('click', () => {
-    livePad.yoshi = !livePad.yoshi;
-    $('yoshiBtn').setAttribute('aria-pressed', String(livePad.yoshi));
+  $('optYoshi').addEventListener('change', () => {
+    livePad.yoshi = $('optYoshi').checked;
     if (livePad.active) { livePad.reset++; livePad.frames = 0; livePad.clock = 0; }
   });
   function livePlayButton() {
     const on = !!livePad.active, b = $('play');
     if (on === playRestart) return;
     playRestart = on;
-    $('delSave').hidden = !on; $('ctrlBtn').hidden = !on; $('yoshiBtn').hidden = !on;
+    $('delSave').hidden = !on; $('ctrlBtn').hidden = !on;
     if (on) { b.textContent = 'Restart level'; b.setAttribute('aria-label', 'Restart level'); b.dataset.wasDisabled = b.disabled ? '1' : ''; b.disabled = false; }
     else { b.disabled = b.dataset.wasDisabled === '1'; setPlaying(playing); }
   }
