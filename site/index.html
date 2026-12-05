@@ -266,6 +266,10 @@ aside h2 { margin: 0; font-size: 11px; font-weight: 800; text-transform: upperca
 .empty { color: var(--muted); font-size: 13px; line-height: 1.5; }
 .opts { display: grid; gap: 8px; font-size: 13px; }
 .opts label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.optRow { display: flex; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.optRow label { gap: 6px; min-width: 0; }
+.optRow input { margin: 0; }
+.optRow .subOpt { font-size: 11px; color: var(--muted); gap: 4px; white-space: nowrap; flex: none; }
 .trigOpts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; margin: -2px 0 2px 20px; padding: 6px 8px;
   font-size: 11.5px; color: var(--muted); border-left: 2px solid var(--line); }
 .trigOpts[hidden] { display: none; }
@@ -321,6 +325,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
   html, body { overflow: hidden; }
   header { padding: 6px 12px; gap: 6px 10px; }
   aside { padding: 10px 12px; }
+  .optRow { flex-wrap: wrap; }
   .hud { font-size: 10px; }
 }
 /* Pixel sprites, as on the Moonshine site: two frames side by side in one PNG, swapped with steps()
@@ -597,7 +602,10 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
       <label title="When the input replay drifts more than a unit from the ghost, Mario follows the ghost's own position and animation until the ghost next stands on the ground, then the inputs take over again from there."><input type="checkbox" id="optSnap" checked> Snap Mario back to the ghost</label>
       <label title="Read the game from an extracted game folder instead of a disc image"><button type="button" id="pickFolder" class="linkBtn">Use an extracted game folder…</button></label>
       <label id="gcAdapterRow" title="Nintendo's GameCube controller adapter (WUP-028, for Wii U / Switch) read directly over USB, as Dolphin does: its four ports show up as controllers. No driver needed (it is read as a HID device); one set up for Dolphin with Zadig works too."><button type="button" id="gcAdapterBtn" class="linkBtn">Connect a GameCube adapter (WUP-028)…</button> <span class="discInfo" id="gcAdapterInfo"></span></label>
-      <label title="Load zones, cutscene and warp triggers, hidden-object triggers, damage zones, area cylinders, camera/area/flow/wire/shadow/mirror/sound/draw cubes, BG warp floors, and enemies' own trigger zones as shaded 3D volumes in world space."><input type="checkbox" id="optTriggers"> Show invisible triggers</label>
+      <div class="optRow">
+        <label title="Load zones, cutscene and warp triggers, hidden-object triggers, damage zones, area cylinders, camera/area/flow/wire/shadow/mirror/sound/draw cubes, BG warp floors, and enemies' own trigger zones as shaded 3D volumes in world space. Tap a trigger surface to unshade or re-shade it."><input type="checkbox" id="optTriggers"> Show invisible triggers</label>
+        <label class="subOpt" title="Completely hide triggers you tapped to unshade (uncheck to show their outlines and tap again to re-shade)"><input type="checkbox" id="optTrigHideUnshaded"> Hide unshaded</label>
+      </div>
       <div class="trigOpts" id="trigOpts" hidden>
         <label title="Load zones, cutscene triggers, floor swaps, BG warp floors, damage zones, hidden triggers, and area cylinders"><input type="checkbox" id="optTrigZones" checked> Zones &amp; warps</label>
         <label title="Area, flow, wire, shadow, mirror, and sound cubes"><input type="checkbox" id="optTrigCubes" checked> World cubes</label>
@@ -687,14 +695,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796464122443"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796464122443"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796464122443"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796464122443"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796464122443"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796464122443"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796464122443"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796464122443"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796466086975"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796466086975"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796466086975"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796466086975"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796466086975"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796466086975"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796466086975"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796466086975"><\/script>');
 </script>
 <script>
 (() => {
@@ -7710,6 +7718,8 @@ void main() {
     return sp;
   }
   let trigGroup = null, nameGroup = null;
+  const unshadedTrigs = new Set();
+  const _trigRay = new THREE.Raycaster(), _trigNdc = new THREE.Vector2();
   function clearGroup(gr) {
     if (!gr) return;
     const geos = new Set();
@@ -7754,7 +7764,7 @@ void main() {
       const xray = new THREE.Mesh(geo, mats.floorXray); xray.renderOrder = 19;
       const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 1), mats.edge); edge.renderOrder = 22;
       g.add(xray, fill, edge);
-      g.userData = { cat: 'zone', kind, xray: [xray], reach: null, label: null, name };
+      g.userData = { id: `${objectsKey}|bg:${kind}`, cat: 'zone', kind, fills: [fill], xrayFill: xray, xrayEdge: null, frontHit: fill, backHit: null, reach: null, label: null, name };
       gr.add(g);
     }
   }
@@ -7774,7 +7784,7 @@ void main() {
       trigGroup.userData.list = objTrig;
       trigGroup.userData.col = col;
       const D = Math.PI / 180;
-      objTrig.forEach(([kind, label, x, y, z, rx, ry, rz, a, b, c, info]) => {
+      objTrig.forEach(([kind, label, x, y, z, rx, ry, rz, a, b, c, info], idx) => {
         if (!(a > 0) || (!CYL_KINDS.has(kind) && kind !== 'enemy' && (!(b > 0) || !(c > 0))) || (CYL_KINDS.has(kind) && !(b > 0))) return;
         let [colHex, name] = TRIG_STYLE[kind] || TRIG_STYLE.cube;
         const g = new THREE.Group();
@@ -7824,7 +7834,7 @@ void main() {
         const sp = labelSprite(text, '#' + colHex.toString(16).padStart(6, '0'));
         sp.position.set(0, enemy ? a : b, 0);
         g.add(sp);
-        g.userData = { cat: trigCategory(kind), kind, srcLabel: label, xray: [xrayFill, xrayEdges], reach: reachLine, label: sp, radius: enemy ? a : isCyl ? Math.max(a, b * 0.5) : Math.hypot(a, b, c) * 0.5 };
+        g.userData = { id: `${objectsKey}|${idx}`, cat: trigCategory(kind), kind, srcLabel: label, fills: [frontFill, backFill], xrayFill, xrayEdge: xrayEdges, frontHit: frontFill, backHit: backFill, reach: reachLine, label: sp, radius: enemy ? a : isCyl ? Math.max(a, b * 0.5) : Math.hypot(a, b, c) * 0.5 };
         trigGroup.add(g);
       });
       buildBgWarpTriggers(trigGroup, col);
@@ -7837,6 +7847,7 @@ void main() {
     const showXray = !$('optTrigXray') || $('optTrigXray').checked;
     const showReach = !$('optTrigReach') || $('optTrigReach').checked;
     const showLabels = !$('optTrigLabels') || $('optTrigLabels').checked;
+    const hideUnshaded = !!($('optTrigHideUnshaded') && $('optTrigHideUnshaded').checked);
     const simSt = gameLayer && gameLive && gameLayer.sim ? gameLayer.sim.stage : null;
     let merryPos = null;
     if (simSt) {
@@ -7851,11 +7862,15 @@ void main() {
     trigGroup.children.forEach((g) => {
       const u = g.userData;
       const cat = u.cat;
-      const vis = cat === 'zone' ? showZone : cat === 'worldCube' ? showWorld : cat === 'camCube' ? showCam : showEnemy;
+      const catVis = cat === 'zone' ? showZone : cat === 'worldCube' ? showWorld : cat === 'camCube' ? showCam : showEnemy;
+      const unshaded = !!(u.id && unshadedTrigs.has(u.id));
+      const vis = catVis && !(hideUnshaded && unshaded);
       g.visible = vis;
       if (!vis) return;
       if (merryPos && u.srcLabel === 'ChangeStageMerrygoround') g.position.set(merryPos.x, merryPos.y, merryPos.z);
-      if (u.xray) for (let i = 0; i < u.xray.length; i++) u.xray[i].visible = showXray;
+      if (u.fills) for (let i = 0; i < u.fills.length; i++) u.fills[i].visible = !unshaded;
+      if (u.xrayFill) u.xrayFill.visible = showXray && !unshaded;
+      if (u.xrayEdge) u.xrayEdge.visible = showXray;
       if (u.reach) u.reach.visible = showReach;
       if (u.label) {
         const dx = g.position.x - cp.x, dy = (g.position.y + u.label.position.y) - cp.y, dz = g.position.z - cp.z;
@@ -7863,6 +7878,80 @@ void main() {
         u.label.visible = showLabels && (dx * dx + dy * dy + dz * dz < maxD * maxD);
       }
     });
+  }
+  // Surface-accurate tap/click picker for triggers: outer (FrontSide) hits always win over inner
+  // (BackSide) walls so tapping a trigger while standing inside another never toggles the enclosing one.
+  function toggleTriggerAt(clientX, clientY) {
+    if (!$('optTriggers').checked) return false;
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (!(rect.width > 0) || !(rect.height > 0)) return false;
+    let vx = rect.left, vy = rect.top, vw = rect.width, vh = rect.height;
+    let gr = trigGroup, mg = mapGroup;
+    if (splitOn()) {
+      const tall = splitTall();
+      const k = (tall ? clientY - rect.top > rect.height / 2 : clientX - rect.left > rect.width / 2) ? 1 : 0;
+      if (tall) { vh = rect.height / 2; if (k) vy += vh; }
+      else { vw = rect.width / 2; if (k) vx += vw; }
+      if (k === 1 && split.ctx) { gr = split.ctx.trigGroup; mg = split.ctx.mapGroup; }
+    }
+    if (!gr || !gr.children.length) return false;
+    _trigNdc.set(((clientX - vx) / vw) * 2 - 1, -((clientY - vy) / vh) * 2 + 1);
+    const prevAspect = camera.aspect, wantAspect = vw / vh;
+    if (Math.abs(prevAspect - wantAspect) > 1e-4) { camera.aspect = wantAspect; camera.updateProjectionMatrix(); }
+    camera.updateMatrixWorld();
+    _trigRay.near = camera.near;
+    _trigRay.far = camera.far;
+    _trigRay.setFromCamera(_trigNdc, camera);
+    if (camera.aspect !== prevAspect) { camera.aspect = prevAspect; camera.updateProjectionMatrix(); }
+    gr.updateMatrixWorld(true);
+    const hits = [];
+    for (let i = 0; i < gr.children.length; i++) {
+      const g = gr.children[i];
+      if (!g.visible) continue;
+      const u = g.userData;
+      if (!u || !u.id || !u.frontHit) continue;
+      const fh = _trigRay.intersectObject(u.frontHit, false);
+      if (fh.length) {
+        hits.push({ id: u.id, dist: fh[0].distance, outer: true, unshaded: unshadedTrigs.has(u.id) });
+      } else if (u.backHit) {
+        const bh = _trigRay.intersectObject(u.backHit, false);
+        if (bh.length) hits.push({ id: u.id, dist: bh[0].distance, outer: false, unshaded: unshadedTrigs.has(u.id) });
+      }
+    }
+    if (!hits.length) return false;
+    let mapDist = Infinity;
+    const prevMg = mapGroup;
+    mapGroup = mg;
+    const rt = rayTarget();
+    mapGroup = prevMg;
+    if (rt) {
+      const mh = _trigRay.intersectObject(rt, true);
+      if (mh.length) mapDist = mh[0].distance;
+    }
+    const showXray = !$('optTrigXray') || $('optTrigXray').checked;
+    let best = null, bestTier = 99, bestDist = Infinity;
+    for (let i = 0; i < hits.length; i++) {
+      const h = hits[i];
+      const inFront = h.dist <= mapDist + 1;
+      let tier;
+      if (h.outer) {
+        if (inFront) tier = h.unshaded ? 1 : 0;
+        else if (showXray) tier = h.unshaded ? 5 : 4;
+        else continue;
+      } else {
+        if (!inFront) continue;
+        tier = h.unshaded ? 3 : 2;
+      }
+      if (tier < bestTier || (tier === bestTier && h.dist < bestDist)) {
+        best = h; bestTier = tier; bestDist = h.dist;
+      }
+    }
+    if (!best) return false;
+    if (unshadedTrigs.has(best.id)) unshadedTrigs.delete(best.id);
+    else unshadedTrigs.add(best.id);
+    updateTriggers();
+    update();
+    return true;
   }
   // 3D shaded actor hitboxes (THitActor attack / damage cylinders): zero-alloc unit-cylinder pool
   // reusing trigMats() so they match the shaded trigger look.
@@ -9070,7 +9159,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796464122443';
+  const BUILD_STAMP = '1796466086975';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {
@@ -9995,15 +10084,23 @@ void main() {
   // ---------------------------------------------------------------- UI wiring
   // (live play: the Play button restarts the live stage, as starting a recording does, without recording)
   $('play').onclick = () => { if (livePad.active) { livePad.reset++; livePad.frames = 0; livePad.clock = 0; dropLiveLast(); return; } setPlaying(!playing); };
-  // A plain click on the stage (not a drag to orbit) plays or pauses, like a video player.
+  // A plain click/tap on the stage (not a drag to orbit) toggles a tapped trigger's shading when
+  // triggers are shown; otherwise plays or pauses like a video player.
   (() => {
     let down = null;
-    renderer.domElement.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.isPrimary) down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary) { down = null; return; }
+      if (e.button === 0) down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, touch: e.pointerType === 'touch' };
+    });
     renderer.domElement.addEventListener('pointerup', (e) => {
-      if (!down || e.button !== 0) return;
+      if (!down || e.pointerId !== down.id) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), held = performance.now() - down.t;
+      const tol = down.touch ? 10 : 5;
       down = null;
-      if (moved < 5 && held < 400 && ghosts.length) { setPlaying(!playing); update(); }
+      if (moved < tol && held < 400) {
+        if (toggleTriggerAt(e.clientX, e.clientY)) return;
+        if (ghosts.length) { setPlaying(!playing); update(); }
+      }
     });
     renderer.domElement.addEventListener('pointercancel', () => { down = null; });
   })();
@@ -10046,6 +10143,7 @@ void main() {
   $('optWire').onchange = (e) => { setWireframe(e.target.checked); update(); };
   $('optNames').onchange = () => { updateNames(); update(); };
   $('optTriggers').onchange = () => { updateTriggers(); update(); };
+  $('optTrigHideUnshaded').onchange = () => { updateTriggers(); update(); };
   $('optAutoStage').onchange = () => { autoStageRoute = ''; update(); updateMapNotice(); };
   $('optObjects').onchange = (e) => {
     const on = e.target.checked;
