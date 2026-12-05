@@ -376,7 +376,7 @@ export function triggers(arc: Arc) {
             // TMareEventPoint::load (MapObjMare.cpp:1034-1038): unscaled water-damage cylinder r=300, h=600
             out.push(['eventPoint', o.name || t, r2(x), r2(y), r2(z), 0, 0, 0, 300, 600, 0, 0]);
         } else if (t === 'EggYoshi') {
-            out.push(['hideFruit', 'Yoshi Egg: feed fruit', r2(x), r2(y), r2(z), 0, 0, 0, r2(300 * Math.max(sx, sz)), r2(100 * sy), 0, 0]);
+            out.push(['fruitHide', 'Yoshi Egg: feed fruit', r2(x), r2(y), r2(z), 0, 0, 0, r2(300 * Math.max(sx, sz)), r2(100 * sy), 0, 0]);
         }
     }
     if (arc.has('map/tables.bin')) for (const o of parseScene(arc.get('map/tables.bin')!)) {
