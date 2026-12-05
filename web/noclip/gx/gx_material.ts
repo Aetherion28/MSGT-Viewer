@@ -1404,18 +1404,17 @@ vec4 ApplyLight(in Light t_Light, in LightingParams t_LightingParams) {
         // function as for any light, as Dolphin's LightingShaderGen has it; noclip evaluated them
         // at 1 and left the diffuse term out, which turns every specular light full on.)
         float t_CosAtten = max(0.0, ApplyAttenuation(t_Light.CosAtten.xyz, t_Attn));
-        vec3 t_DistAttenV = t_Light.DistAtten.xyz;
-        if (t_LightingParams.DiffFn != ${GX.DiffuseFunction.NONE})
-            t_DistAttenV = normalize(t_DistAttenV);
-        float t_DistAtten = ApplyAttenuation(t_DistAttenV, t_Attn);
-        t_Attenuation = t_CosAtten / t_DistAtten;
+        float t_DistAtten = ApplyAttenuation(t_Light.DistAtten.xyz, t_Attn);
+        t_Attenuation = t_DistAtten != 0.0 ? t_CosAtten / t_DistAtten : 0.0;
     }
 
     float t_Diffuse = 1.0;
-    if (t_LightingParams.DiffFn == ${GX.DiffuseFunction.SIGN})
-        t_Diffuse = dot(t_LightingParams.Normal.xyz, t_LightDeltaDir);
-    else if (t_LightingParams.DiffFn == ${GX.DiffuseFunction.CLAMP})
-        t_Diffuse = max(dot(t_LightingParams.Normal.xyz, t_LightDeltaDir), 0.0);
+    if (t_LightingParams.AttnFn != ${GX.AttenuationFunction.SPEC}) {
+        if (t_LightingParams.DiffFn == ${GX.DiffuseFunction.SIGN})
+            t_Diffuse = dot(t_LightingParams.Normal.xyz, t_LightDeltaDir);
+        else if (t_LightingParams.DiffFn == ${GX.DiffuseFunction.CLAMP})
+            t_Diffuse = max(dot(t_LightingParams.Normal.xyz, t_LightDeltaDir), 0.0);
+    }
 
     return t_Diffuse * t_Attenuation * t_Light.Color;
 }

@@ -32,7 +32,7 @@ import { GameFS, openDisc, openFolder, rememberHandle, rememberedHandle, forgetH
 import { parseStageArc, sceneForRoute } from './stagearc.js';
 import { SMSPass, SunshineRenderer, SunshineSceneDesc } from './sms_scene.js';
 import { MarioModel, YoshiModel, parseArchive, setPlayerLights } from './mario.js';
-import { swapTextures, npcDress, npcPartColours, npcGoop } from './actors.js';
+import { swapTextures, swapSampler, destroySwappedTextures, npcDress, npcPartColours, npcGoop } from './actors.js';
 import { SimRunner, LiveRunner, DiscCommon, SimInput, fileMap, FileMap } from './game/runner.js';
 import { WireDraw, HPMeterDraw, WireLine } from './wiredraw.js';
 import { WaveDraw, RopeDraw, GrassDraw, LineDraw, BeamDraw, SplashDraw } from './wavedraw.js';
@@ -47,7 +47,7 @@ import { MarioShadow } from './marioshadow.js';
 import { BossMantaManager } from './game/enemies/bossmanta.js';
 import { MapWireConst, CubeManager } from './game/mapwire.js';
 import { CLASSES } from './game/scene.js';
-import { LiveActor, MActor, AnmData, LF } from './game/engine.js';
+import { LiveActor, HitActor, MActor, AnmData, LF, HF, HC, IDX } from './game/engine.js';
 import { Mtx, V3 } from './game/math.js';
 import { ModelGate } from './game/mapobj/modelgate.js';
 import { ShiningStone } from './game/mapobj/mamma.js';
@@ -322,7 +322,7 @@ class MarioMirror {
             part(M.fludd, rig.parts.fludd_body);
             for (const [n, m] of Object.entries(M.nozzles)) part(m, rig.parts['nozzle_' + n]);
         }
-        if (on && this.skinName && this.skinName !== 'mario') {
+        if (on && this.skin && this.skinName && this.skinName !== 'mario') {
             // (FLUDD stays on the ones that wear it, on Mario's chest as the viewer poses him)
             const keep = MARIO_SKINS[this.skinName] && MARIO_SKINS[this.skinName].fludd ? new Set<any>([M.fludd, ...Object.values(M.nozzles)]) : new Set<any>();
             for (const x of M.all) if (!keep.has(x)) x.visible = false;
@@ -331,6 +331,7 @@ class MarioMirror {
             const S = this.skin, on2 = on;
             if (on2) {
                 S.visible = true;
+                for (const sp of this.skinParts) sp.visible = true;
                 mat4.copy(S.modelMatrix, rig.root.matrixWorld.elements as any);
                 if (!MARIO_SKINS[this.skinName].rig) {
                     mat4.mul(S.modelMatrix, S.modelMatrix, (S as any).skinFit);
@@ -338,7 +339,6 @@ class MarioMirror {
                     const sd = (S as any).skinData as SkinData, e = rig.root.matrixWorld.elements, p = [e[12], e[13], e[14]];
                     const moving = !!this.lastPos && Math.hypot(p[0] - this.lastPos[0], p[2] - this.lastPos[2]) > 0.5;
                     this.lastPos = p;
-                    for (const p of this.skinParts) p.visible = true;
                     if (sd.walk && moving !== this.skinWalk) { this.skinWalk = moving; S.bindANK1(moving ? sd.walk : sd.wait); }
                 }
             } else { S.visible = false; for (const p of this.skinParts) p.visible = false; }
@@ -388,14 +388,15 @@ export class GameLayer {
             const file = (p: string) => arc.findFile(p);
             const f = file(spec.bmd);
             if (!f) { this.skins.set(name, null); return; }
+            if (this.renderer !== r) return;
             const b = BMD.parse(f.buffer);
             const data = new J3DModelData(this.device, r.renderHelper.renderInstManager.gfxRenderCache, b);
+            r.destroyables.push(data);
             const bck = (p?: string) => { const x = p ? file(p) : null; try { return x ? BCK.parse(x.buffer) : null; } catch { return null; } };
             // (scaled so its height is Mario's, 150, its lowest point on the ground: y spans read from the models)
             const lo = spec.lo ?? 0, hi = spec.hi ?? 150;
             const fit = mat4.create();
             if ((!spec.rig || spec.retarget) && hi > lo) { const k = 150 / (hi - lo); mat4.scale(fit, fit, [k, k, k]); mat4.translate(fit, fit, [0, -lo, 0]); }
-            if (this.renderer !== r) { data.destroy(this.device); return; }
             const btkF = spec.btk ? file(spec.btk) : null;
             let btk: any = null; try { btk = btkF ? BTK.parse(btkF.buffer) : null; } catch { }
             this.skins.set(name, { data, wait: bck(spec.wait), walk: bck(spec.walk), fit, arc, btk });
@@ -534,28 +535,30 @@ export class GameLayer {
             if (sf) try { this.splashDraw = new SplashDraw(new BTIData(this.device, r.renderHelper.renderInstManager.gfxRenderCache, BTI.parse(sf, 'splash').texture), [168, 203, 227, 255]); } catch (e) { console.warn('[game layer] splash', e); }
             r.extraMain = (dev, rim, vi) => {
                 if (!this.live) return;
-                const gm = this.wireStage && this.wireStage.world ? grassManager(this.wireStage.world) : null;
-                if (gm) { const g = gm.draw(vi.camera.worldMatrix); gd.prepare(dev, rim, vi, g.near.concat(g.far), MapObjGrassManager.color_table); }
-                if (this.wireStage && this.wireStage.world) { const ls: number[][] = []; for (const e of elasticCodes(this.wireStage.world)) { const l = e.draw(); if (l) ls.push(l); } ld.prepare(dev, rim, vi, ls, [0, 0, 100, 255], 24); }
-                if (this.wireStage && this.wireStage.world) { const w = this.wireStage.world; for (const m of leanMirrors(w)) m.draw(); const bm = BeamManager.get(w); bd.prepare(dev, rim, vi, bm.drawAllBeam(), bm.mColor); }
-                const W: any = this.wireStage && this.wireStage.world ? this.wireStage.world : null;
-                const hb = W ? W.hangingBridge : null;
-                // (TMapObjBase::perform's CUE_DRAW: draw, unless dead)
-                const drawn = (list: any[] | undefined) => { const out: Float32Array[] = []; if (list) for (const o of list) if (!o.checkLiveFlag(LF.DEAD)) o.draw(out); return out; };
-                if (this.ropeDraw && W) { const st = hb ? hb.ropeStrips() : []; st.push(...drawn(W.ropeDrawers)); this.ropeDraw.prepare(dev, rim, vi, st); }
-                if (this.cogRopeDraw && W) this.cogRopeDraw.prepare(dev, rim, vi, drawn(W.cogRopeDrawers));
-                wd.prepare(dev, rim, vi, this.wireLines());
-                // Shadow Mario's water meter (TEnemyMario::drawHPMeter, in view space)
-                if (W && W.enemyMarios) {
-                    const vm = vi.camera.viewMatrix;
-                    const toView = (p: any) => ({ x: vm[0] * p.x + vm[4] * p.y + vm[8] * p.z + vm[12], y: vm[1] * p.x + vm[5] * p.y + vm[9] * p.z + vm[13], z: vm[2] * p.x + vm[6] * p.y + vm[10] * p.z + vm[14] }) as any;
-                    const q: any[] = [];
-                    for (const em of W.enemyMarios) if (!em.checkLiveFlag || !em.checkLiveFlag(LF.DEAD)) q.push(...em.drawHPMeter(toView));
-                    this.hpMeterDraw.prepare(dev, rim, vi, q);
+                if (this.showObjects) {
+                    const gm = this.wireStage && this.wireStage.world ? grassManager(this.wireStage.world) : null;
+                    if (gm) { const g = gm.draw(vi.camera.worldMatrix); gd.prepare(dev, rim, vi, g.near.concat(g.far), MapObjGrassManager.color_table); }
+                    if (this.wireStage && this.wireStage.world) { const ls: number[][] = []; for (const e of elasticCodes(this.wireStage.world)) { const l = e.draw(); if (l) ls.push(l); } ld.prepare(dev, rim, vi, ls, [0, 0, 100, 255], 24); }
+                    if (this.wireStage && this.wireStage.world) { const w = this.wireStage.world; for (const m of leanMirrors(w)) m.draw(); const bm = BeamManager.get(w); bd.prepare(dev, rim, vi, bm.drawAllBeam(), bm.mColor); }
+                    const W: any = this.wireStage && this.wireStage.world ? this.wireStage.world : null;
+                    const hb = W ? W.hangingBridge : null;
+                    // (TMapObjBase::perform's CUE_DRAW: draw, unless dead)
+                    const drawn = (list: any[] | undefined) => { const out: Float32Array[] = []; if (list) for (const o of list) if (!o.checkLiveFlag(LF.DEAD)) o.draw(out); return out; };
+                    if (this.ropeDraw && W) { const st = hb ? hb.ropeStrips() : []; st.push(...drawn(W.ropeDrawers)); this.ropeDraw.prepare(dev, rim, vi, st); }
+                    if (this.cogRopeDraw && W) this.cogRopeDraw.prepare(dev, rim, vi, drawn(W.cogRopeDrawers));
+                    wd.prepare(dev, rim, vi, this.wireLines());
+                    // Shadow Mario's water meter (TEnemyMario::drawHPMeter, in view space)
+                    if (W && W.enemyMarios) {
+                        const vm = vi.camera.viewMatrix;
+                        const toView = (p: any) => ({ x: vm[0] * p.x + vm[4] * p.y + vm[8] * p.z + vm[12], y: vm[1] * p.x + vm[5] * p.y + vm[9] * p.z + vm[13], z: vm[2] * p.x + vm[6] * p.y + vm[10] * p.z + vm[14] }) as any;
+                        const q: any[] = [];
+                        for (const em of W.enemyMarios) if (!em.checkLiveFlag || !em.checkLiveFlag(LF.DEAD)) q.push(...em.drawHPMeter(toView));
+                        this.hpMeterDraw.prepare(dev, rim, vi, q);
+                    }
+                    if (this.mantaColor && this.mantaDrawn) mq.prepare(dev, rim, vi, this.mantaColor);
                 }
                 const wv = this.wireStage && this.wireStage.world ? this.wireStage.world.mapObjWave : null;
                 if (this.waveDraw && wv && wv.hasTex) this.waveDraw.prepare(dev, rim, vi, wv.drawStrips(), wv.constructor.sColor);
-                if (this.mantaColor && this.mantaDrawn) mq.prepare(dev, rim, vi, this.mantaColor);
                 if (this.marioShadow) this.marioShadow.prepare(dev, rim, vi);
                 const sm = this.wireStage && this.wireStage.world ? this.wireStage.world.splashManager : null;
                 if (this.splashDraw && sm) {
@@ -570,9 +573,9 @@ export class GameLayer {
             const hiF = cf ? cf.get('shadowcircle.bmd') : null, loF = cf ? cf.get('shadowcirclelow.bmd') : null;
             if (hiF && loF) try {
                 const cache = r.renderHelper.renderInstManager.gfxRenderCache;
-                const md = (f: any) => new J3DModelData(this.device, cache, BMD.parse(new ArrayBufferSlice(f.buffer as ArrayBuffer, f.byteOffset, f.byteLength)));
+                const md = (f: any) => { const d = new J3DModelData(this.device, cache, BMD.parse(new ArrayBufferSlice(f.buffer as ArrayBuffer, f.byteOffset, f.byteLength))); r.destroyables.push(d); return d; };
                 const cubeF = cf!.get('shadowcube.bmd'), shipF = cf!.get('shipshadow.bmd');
-                this.marioShadow = new MarioShadow(md(hiF), md(loF), (m) => { m.passMask = SMSPass.MAIN; r.modelInstances.push(m); }, cubeF ? md(cubeF) : null, shipF ? md(shipF) : null);
+                this.marioShadow = new MarioShadow(md(hiF), md(loF), (m) => { m.passMask = SMSPass.MAIN; (m as any).cullWhole = false; (m as any).shadowOnly = true; r.modelInstances.push(m); }, cubeF ? md(cubeF) : null, shipF ? md(shipF) : null);
             } catch (e) { console.warn('[game layer] shadowCircle', e); }
             let la: any = null;
             const findAry = (o: any) => { if (la) return; if (o.type === 'Group') { if (o.klass === 'LightAry') la = o; else o.children.forEach(findAry); } };
@@ -584,7 +587,22 @@ export class GameLayer {
     }
 
     private destroyScene() {
-        if (this.renderer) { this.renderer.destroy(this.device); this.wireDraw.destroy(this.device); if (this.mantaQuads) this.mantaQuads.destroy(this.device); this.mantaQuads = null; if (this.waveDraw) this.waveDraw.destroy(this.device); this.waveDraw = null; if (this.ropeDraw) this.ropeDraw.destroy(this.device); this.ropeDraw = null; if (this.cogRopeDraw) this.cogRopeDraw.destroy(this.device); this.cogRopeDraw = null; if (this.grassDraw) this.grassDraw.destroy(this.device); this.grassDraw = null; if (this.lineDraw) this.lineDraw.destroy(this.device); this.lineDraw = null; if (this.beamDraw) this.beamDraw.destroy(this.device); this.beamDraw = null; if (this.splashDraw) this.splashDraw.destroy(this.device); this.splashDraw = null; this.hpMeterDraw.destroy(this.device); this.hpMeterDraw = new HPMeterDraw(); }
+        if (this.renderer) {
+            destroySwappedTextures(this.device, this.renderer.rarc);
+            this.renderer.destroy(this.device);
+            this.wireDraw.destroy(this.device);
+            if (this.marioShadow) { this.marioShadow.destroy(this.device); this.marioShadow = null; }
+            if (this.mantaQuads) this.mantaQuads.destroy(this.device); this.mantaQuads = null;
+            if (this.waveDraw) this.waveDraw.destroy(this.device); this.waveDraw = null;
+            if (this.ropeDraw) this.ropeDraw.destroy(this.device); this.ropeDraw = null;
+            if (this.cogRopeDraw) this.cogRopeDraw.destroy(this.device); this.cogRopeDraw = null;
+            if (this.grassDraw) this.grassDraw.destroy(this.device); this.grassDraw = null;
+            if (this.lineDraw) this.lineDraw.destroy(this.device); this.lineDraw = null;
+            if (this.beamDraw) this.beamDraw.destroy(this.device); this.beamDraw = null;
+            if (this.splashDraw) this.splashDraw.destroy(this.device); this.splashDraw = null;
+            this.hpMeterDraw.destroy(this.device); this.hpMeterDraw = new HPMeterDraw();
+        }
+        this.goop = null;
         this.gateStop();
         for (const v of this.bmtCache.values()) if (v) v.destroy(this.device);
         this.setLive(false);
@@ -671,19 +689,40 @@ export class GameLayer {
         m.name = spec.f;
         m.passMask = SMSPass.MAIN;
         if (spec.bmt) { const t = this.materialTable(spec.bmt, !!spec.tex); if (t) m.setModelMaterialData(t); }
+        const samplers = (m.modelMaterialData.tex1Data ?? m.tex1Data).tex1.samplers;
         // TBossHanachanManager::loadAfter: the body's and head's M_dummy is the sand bomb base's "suna"
         // (SMS_ChangeTextureAll with gpMapObjManager->getSandBombBaseMatTable()'s texture)
         if (/(^|\/)hana(body|head)_model\.bmd$/i.test(spec.f)) {
             const t = this.materialTable('mapObj/SandBombBase.bmt', true), tex = t && t.tex1Data;
             const si = tex ? tex.tex1.samplers.findIndex((x: any) => x.name === 'suna') : -1;
-            if (tex && si >= 0) { const ss = m.tex1Data.tex1.samplers; for (let i = 0; i < ss.length; i++) if (ss[i].name === 'M_dummy') tex.fillTextureMappingFromIndex(m.materialInstanceState.textureMappings[i], si); }
+            if (tex && si >= 0) { for (let i = 0; i < samplers.length; i++) if (samplers[i].name === 'M_dummy') tex.fillTextureMappingFromIndex(m.materialInstanceState.textureMappings[i], si); }
+        } else if (/(^|\/)pollut_ball\.bmd$/i.test(spec.f) && this.renderer) {
+            // TBossPakkunManager: Petey's goop balls bind M_dummy to h_ma_rak.bti (NOT globally, so Wiggler keeps suna).
+            swapSampler(this.device, this.renderer.renderHelper.renderInstManager.gfxRenderCache, this.renderer.rarc, m, 'M_dummy', 'map/pollution/h_ma_rak.bti');
         }
-        const base = spec.f.replace(/\.(bmd|bdl)$/, '');
+        // Indirect opaque-scene refraction dummies (Shadow Mario, King Boo + bubbles, Boos, Eely-Mouth tears/oil balls).
+        const bindIndirect = (samplerName: string) => {
+            let hit = false;
+            for (let i = 0; i < samplers.length; i++) {
+                if (samplers[i].name !== samplerName) continue;
+                const tm = m.materialInstanceState.textureMappings[i];
+                tm.lateBinding = 'opaque-scene-texture';
+                tm.width = EFB_WIDTH;
+                tm.height = EFB_HEIGHT;
+                tm.flipY = gfxDeviceNeedsFlipY(this.device);
+                hit = true;
+            }
+            if (hit) m.passMask = SMSPass.INDIRECT;
+        };
+        bindIndirect('H_kagemario_dummy');
+        if (/(^|\/)(btelesa|btelesa_osenbubbles_ind|telesa)\.bmd$/i.test(spec.f)) bindIndirect('H_ma_rak_dummy');
+        if (/(^|\/)tears(_waterhit|_drop)?\.bmd$/i.test(spec.f)) bindIndirect('M_dummy');
+        const base = spec.f.replace(/\.(bmd|bdl)$/i, '').toLowerCase();
         // (the Chain Chomp's colours are the viewer's: its heat, then gold once cooled)
-        const btk = this.files.get(base + '.btk'), brk = spec.f.startsWith('bwanwan/') ? null : this.files.get(base + '.brk');
+        const btk = this.files.get(base + '.btk'), brk = spec.f.toLowerCase().startsWith('bwanwan/') ? null : this.files.get(base + '.brk');
         if (!spec.noAnm) try { if (btk) m.bindTTK1(BTK.parse(btk.buffer)); if (brk) m.bindTRK1(BRK.parse(brk.buffer)); } catch { }
-        if (spec.bpk) { const f = this.files.get(spec.bpk); try { if (f) m.bindTRK1(BPK.parse(f.buffer)); } catch { } }
-        if (spec.bck) { const f = this.files.get(spec.bck); try { if (f) m.bindANK1(BCK.parse(f.buffer)); } catch { } }
+        if (spec.bpk) { const f = this.files.get(spec.bpk.toLowerCase()); try { if (f) m.bindTRK1(BPK.parse(f.buffer)); } catch { } }
+        if (spec.bck) { const f = this.files.get(spec.bck.toLowerCase()); try { if (f) m.bindANK1(BCK.parse(f.buffer)); } catch { } }
         return m;
     }
 
@@ -721,7 +760,7 @@ export class GameLayer {
         if (made.length) this.attachNpcParts();
         if (made.length) {
             const cache = r.renderHelper.renderInstManager.gfxRenderCache;
-            setAmbient(made.filter((m) => (m as any).isPlayer), r.objectAmbient);
+            setAmbient(made, r.objectAmbient);
             swapTextures(this.device, cache, r.rarc, made);
             r.modelInstances.push(...made);
         }
@@ -763,14 +802,15 @@ export class GameLayer {
         if (bones.length) { mir.bones = bones; pinJoints(inst, () => mir.bones); }
         else if (/\/shine\.bmd$/.test(spec.f)) pinShineDemo(inst, o);
         if (variant !== undefined && spec.shrink) {
-            const f = this.files.get(spec.shrink);
+            const f = this.files.get(spec.shrink.toLowerCase());
             const n = o.parent && o.parent.userData.variants ? o.parent.userData.variants.length : 1;
             try {
                 if (f) {
                     const a = BCK.parse(f.buffer);
                     mir.pin = new PinnedAnimationController(30);
                     inst.bindANK1(a, mir.pin);
-                    mir.pin.setTimeInFrames(n > 1 ? (a.duration * +variant) / (n - 1) : 0);
+                    const frTarget = n > 1 ? (a.duration * +variant) / (n - 1) : 0;
+                    mir.pin.setTimeInFrames(a.duration > 0 ? Math.min(frTarget, a.duration - 0.001) : 0);
                 }
             } catch { }
         }
@@ -853,7 +893,26 @@ export class GameLayer {
     }
 
     private viewCam: any = null;
+    private showObjects = true;
+    private dropSimMirrors(keys: LiveActor[]) {
+        if (!keys.length) return;
+        const drop = new Set<J3DModelInstanceSimple>();
+        for (const a of keys) {
+            const m = this.simMirrors.get(a);
+            if (!m) continue;
+            m.inst.visible = false; drop.add(m.inst);
+            const tw = (m as any).twin as J3DModelInstanceSimple | undefined;
+            if (tw) { tw.visible = false; drop.add(tw); }
+            const ps = (m as any).parts as { inst: J3DModelInstanceSimple }[] | undefined;
+            if (ps) for (const p of ps) { p.inst.visible = false; drop.add(p.inst); }
+            this.simMirrors.delete(a);
+        }
+        if (!drop.size) return;
+        if (this.renderer) this.renderer.modelInstances = this.renderer.modelInstances.filter((x) => !drop.has(x));
+        this.actorModels = this.actorModels.filter((x) => !drop.has(x));
+    }
     private syncSim(inp: SimInput | null, group: any) {
+        this.showObjects = group ? group.visible !== false : true;
         const r = this.renderer;
         const on = !!(inp && this.sim && r);
         if (on) {
@@ -870,25 +929,38 @@ export class GameLayer {
         // TMapObjBase::perform; from any other viewpoint everything is drawn as before.
         const cc = st && st.world ? (st.world as any).clipCamera : null, vc = this.viewCam;
         const gameView = !!(cc && vc && Math.abs(vc.position.x - cc.pos[0]) + Math.abs(vc.position.y - cc.pos[1]) + Math.abs(vc.position.z - cc.pos[2]) < 1);
-        // the viewer's stand-ins
+        const fmtP = (v: number) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
+        // the viewer's stand-ins (also include placed simulated actors whose mactor was temporarily dropped/buried)
         this.simPlaces.clear();
-        for (const d of list) this.simPlaces.add(d.type + '|' + d.place.map((v) => v.toFixed(1)).join(','));
-        if (group) for (const o of group.children) {
+        for (const d of list) this.simPlaces.add(d.type + '|' + d.place.map(fmtP).join(','));
+        if (st && st.objects && st.nodeOf) {
+            for (const o of st.objects as any[]) {
+                const n = st.nodeOf.get(o);
+                if (!n || !n.type || !CLASSES.has(n.type)) continue;
+                const lp = o.loadPos || o.initialPos || o.pos;
+                if (lp && lp.x !== undefined) this.simPlaces.add(n.type + '|' + [lp.x, lp.y, lp.z].map(fmtP).join(','));
+            }
+        }
+        if (group) group.traverse((o: any) => {
             // the Bianco windmill's blocks (objparts.ts windmillBlocks: the viewer's stand-ins riding the
             // wheel): the sim makes the game's own (bigWindmillBlock, code-made: no scene place to match)
             if (o.userData && o.userData.move && o.userData.move.orbit) {
                 if (st) { if (!o.userData.simHidden) { o.visible = false; o.userData.simHidden = true; } }
                 else if (o.userData.simHidden) { o.visible = true; o.userData.simHidden = false; }
-                continue;
+                return;
             }
             const b = o.userData && o.userData.base;
-            if (!b || !o.userData.type || !CLASSES.has(o.userData.type)) continue;
-            const k = o.userData.type + '|' + b.p.map((v: number) => v.toFixed(1)).join(',');
-            // (the viewer's Chain Chomp keeps its stake and chain links as separate nodes)
-            const bw = o.userData.bw, parts: any[] = bw ? [bw.pkNode, ...(bw.links || [])].filter(Boolean) : [];
+            if (!b || !o.userData.type || !CLASSES.has(o.userData.type)) return;
+            const k = o.userData.type + '|' + b.p.map(fmtP).join(',');
+            // (the viewer's Chain Chomp and Gooper Blooper keep parts as separate nodes)
+            const bw = o.userData.bw, bg = o.userData.bg;
+            const parts: any[] = [
+                ...(bw ? [bw.pkNode, ...(bw.links || [])] : []),
+                ...(bg ? [...(bg.parts || []), bg.kolk, bg.kolkBreak, bg.ball] : []),
+            ].filter(Boolean);
             if (st && this.simPlaces.has(k)) { o.visible = false; o.userData.simHidden = true; for (const p of parts) p.visible = false; }
             else if (o.userData.simHidden) { o.visible = true; o.userData.simHidden = false; for (const p of parts) p.visible = true; }
-        }
+        });
         // the game's models
         const seen = new Set<LiveActor>();
         const made: J3DModelInstanceSimple[] = [];
@@ -900,16 +972,32 @@ export class GameLayer {
             const P: any = mm0.MP, t = mm0.unk84 / 15, L = (a: number, b: number) => Math.trunc((1 - t) * a + t * b) & 0xFF;
             this.mantaColor = [L(P.mSLMantaRed, P.mSLAngryMantaRed), L(P.mSLMantaGreen, P.mSLAngryMantaGreen), L(P.mSLMantaBlue, P.mSLAngryMantaBlue), L(P.mSLMantaAlpha, P.mSLAngryMantaAlpha)];
         }
+        const clearSlot = (inst: J3DModelInstanceSimple, t: number) => {
+            if (t === 1) {
+                for (const mi of inst.materialInstances) {
+                    mi.colorCalc[ColorKind.MAT0] = null; mi.colorCalc[ColorKind.MAT1] = null;
+                    mi.colorCalc[ColorKind.AMB0] = null; mi.colorCalc[ColorKind.AMB1] = null;
+                }
+            } else if (t === 2) inst.bindTPT1(null);
+            else if (t === 3) inst.bindTTK1(null);
+            else if (t === 4) {
+                for (const mi of inst.materialInstances) {
+                    mi.colorCalc[ColorKind.C0] = null; mi.colorCalc[ColorKind.C1] = null; mi.colorCalc[ColorKind.C2] = null;
+                    mi.colorCalc[ColorKind.K0] = null; mi.colorCalc[ColorKind.K1] = null; mi.colorCalc[ColorKind.K2] = null; mi.colorCalc[ColorKind.K3] = null;
+                }
+            }
+        };
         for (const d of list) {
             const a = d.a;
             seen.add(a);
             let m = this.simMirrors.get(a);
             // (nozzle boxes switch models; a buried object drops its own)
-            if (m && (m as any).model !== a.mactor!.model) { m.inst.visible = false; this.simMirrors.delete(a); m = undefined; }
+            if (m && (m as any).model !== a.mactor!.model) { this.dropSimMirrors([a]); m = undefined; }
             if (!m) {
-                const inst = this.makeInstance({ f: a.mactor!.model, bmt: a.mactor!.bmt || undefined } as any);
+                const inst = this.makeInstance({ f: a.mactor!.model, bmt: a.mactor!.bmt || undefined, tex: (a.mactor as any).bmtTex ? 1 : 0, noAnm: 1 } as any);
                 if (!inst) continue;
                 (inst as any).isPlayer = true;
+                if ((a as any).noCullWhole) (inst as any).cullWhole = false;
                 m = { inst, bck: '', pin: new PinnedAnimationController(30) };
                 (m as any).model = a.mactor!.model; (m as any).mactor = a.mactor;
                 const mm = m;
@@ -931,7 +1019,11 @@ export class GameLayer {
                     const js = (a as any).jointScales ? (a as any).jointScales() as number[][] : null;
                     if (js) {
                         if (j === 0) mat4.scale(dst, dst, js[0] as any);
-                        else if (j === 1) { const s0 = js[0]; mat4.scale(dst, dst, js[1] as any); mat4.mul(dst, mat4.fromScaling(mat4.create(), [1 / s0[0], 1 / s0[1], 1 / s0[2]]), dst); }
+                        else if (j === 1) {
+                            const s0 = js[0];
+                            mat4.scale(dst, dst, js[1] as any);
+                            mat4.mul(dst, mat4.fromScaling(mat4.create(), [s0[0] ? 1 / s0[0] : 0, s0[1] ? 1 / s0[1] : 0, s0[2] ? 1 / s0[2] : 0]), dst);
+                        }
                         return;
                     }
                     const L = (a as any).locals as mat4[] | undefined;
@@ -939,9 +1031,9 @@ export class GameLayer {
                     const sc = (a as any).rootScale ? (a as any).rootScale() : 1;
                     if (sc === 1) return;
                     if (j === 1) mat4.scale(dst, dst, [sc, sc, sc]);
-                    else if (j === 2) mat4.scale(dst, dst, [1 / sc, 1 / sc, 1 / sc]);
+                    else if (j === 2 && sc !== 0) mat4.scale(dst, dst, [1 / sc, 1 / sc, 1 / sc]);
                 };
-                if ((a as any).fadeColor) booMaterials(inst);
+                if ((a as any).fadeColor) { booMaterials(inst); inst.passMask = SMSPass.MAIN; }
                 // an NPC: its colours and the parts on its joints (TBaseNPC::setIndividualDifference_)
                 const look = (a as any).look, kind = (a as any).kindIndex;
                 if (look && kind !== undefined) {
@@ -980,7 +1072,12 @@ export class GameLayer {
                     // (no culling by the joints' boxes: a shadow volume's count needs every face of it, and
                     // a skinned mesh's joint boxes don't hold its faces scaled ten times high. The game
                     // draws the whole mesh: drawMantaShadow)
-                    for (const x of [inst, tw]) { const cv = x.calcView.bind(x); x.calcView = (vm: any, _f: any) => cv(vm, null); }
+                    for (const x of [inst, tw]) {
+                        (x as any).cullWhole = false;
+                        (x as any).shadowOnly = true;
+                        const cv = x.calcView.bind(x);
+                        x.calcView = (vm: any, _f: any) => cv(vm, null);
+                    }
                     tw.passMask = inst.passMask; (tw as any).isPlayer = true;
                     mantaVolumeMaterials(tw, false);
                     (mm as any).twin = tw;
@@ -996,8 +1093,9 @@ export class GameLayer {
             if (tfo && !(m as any).texDone) {
                 const host = this.simMirrors.get((a as any).owner);
                 if (host) {
-                    const hs = host.inst.tex1Data.tex1.samplers, hi = hs.findIndex((x) => x.name === tfo.host);
-                    const ps = inst.tex1Data.tex1.samplers;
+                    const hs = (host.inst.modelMaterialData.tex1Data ?? host.inst.tex1Data).tex1.samplers;
+                    const hi = hs.findIndex((x) => x.name === tfo.host);
+                    const ps = (inst.modelMaterialData.tex1Data ?? inst.tex1Data).tex1.samplers;
                     if (hi >= 0) for (let i = 0; i < ps.length; i++) if (ps[i].name === tfo.dummy) inst.materialInstanceState.textureMappings[i].copy(host.inst.materialInstanceState.textureMappings[hi]);
                     (m as any).texDone = true;
                 }
@@ -1005,24 +1103,30 @@ export class GameLayer {
             // the jellyfish part (TNpcParts::partsPerform, CUE_CALC_ANIM): SMS_GetLightPerspectiveForEffectMtx as texture matrix 0's
             // effect matrix on every material but _starglow1 (C_MTXPerspective's x and y scale, row 2 (0, 0, -1, 0), row 3 (0, 0, 0, 1))
             const fxe = (a as any).effectMtxExcept as string | null | undefined;
-            if (fxe) {
+            if (fxe && this.camera.fovY > 0 && this.camera.aspect > 0) {
                 const cot = 1 / Math.tan(this.camera.fovY / 2);
                 for (const mi of inst.materialInstances) {
                     if (mi.name === fxe) continue;
                     const tm = mi.materialData.material.texMatrices[0];
-                    if (tm) mat4.set(tm.effectMatrix, cot / this.camera.aspect, 0, 0, 0, 0, cot, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1);
+                    if (tm) {
+                        const em = mi.effectMtx || (mi.effectMtx = mat4.create());
+                        mat4.set(em, cot / this.camera.aspect, 0, 0, 0, 0, cot, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1);
+                    }
                 }
             }
-            inst.visible = this.live && a.drawn() && !(gameView && (a as any).liveFlag & LF.CLIPPED_OUT);
+            inst.visible = this.live && this.showObjects && a.drawn() && !(gameView && (a as any).liveFlag & LF.CLIPPED_OUT);
             const twin = (m as any).twin as J3DModelInstanceSimple | undefined;
             if (twin) twin.visible = inst.visible;
             const parts = (m as any).parts as { inst: J3DModelInstanceSimple; joint: number }[] | undefined;
             if (parts) for (const p of parts) p.inst.visible = inst.visible;
             if (!inst.visible) continue;
+            // Per-shape visibility (e.g. THinokuri2 shapes 2..4 hidden unless mLevel === 1)
+            const sv = (a as any).shapeVisible as Record<number, boolean> | undefined;
+            if (sv) for (const k in sv) inst.setShapeVisible(Number(k), !!sv[k]);
             // TTrembleModelEffect: the model's shaken vertex positions (vtxpos.ts)
             const tr = (a as any).tremble;
             if (tr && typeof tr.positions === 'function') { const p = tr.positions() || tr.rest(); if (p) setVtxPositions(this.device, inst.modelData, p, tr.version); }
-            const B = a.baseTR, sc = a.scale;
+            const B = (a as any).renderBaseTR || a.baseTR, sc = a.scale;
             mat4.set(inst.modelMatrix, B[0] * sc.x, B[4] * sc.x, B[8] * sc.x, 0, B[1] * sc.y, B[5] * sc.y, B[9] * sc.y, 0, B[2] * sc.z, B[6] * sc.z, B[10] * sc.z, 0, B[3], B[7], B[11], 1);
             if (twin && this.mantaColor) {
                 mat4.copy(twin.modelMatrix, inst.modelMatrix);
@@ -1052,13 +1156,44 @@ export class GameLayer {
                 for (const mi of inst.materialInstances) mi.setColorOverride(r === 0 ? ColorKind.C0 : ColorKind.C1, c);
             }
             if (t1) { const c = { r: t1[0] / 255, g: t1[1] / 255, b: t1[2] / 255, a: t1[3] / 255 }; for (const mi of inst.materialInstances) mi.setColorOverride(ColorKind.C1, c); }
-            // TEVREG0 the game code sets (GXColorS10): the Fire Chomps' body and tail colour
+            // TEVREG0 the game code sets (GXColorS10): single material (Fire Chomps) or per-material map (Killers, CasinoRoulette)
             const tc = (a as any).tevColor0 as number[] | undefined;
             if (tc) {
-                // (a material by name, else by index: SMS_InitPacket_OneTevColor's material)
                 const only = (a as any).tevColorMaterial as string | undefined, idx = ((a as any).tevColorMaterialIndex as number | undefined) ?? 0;
                 const c = { r: tc[0] / 255, g: tc[1] / 255, b: tc[2] / 255, a: tc[3] / 255 };
                 inst.materialInstances.forEach((mi, i) => { if (only ? mi.name === only : i === idx) mi.setColorOverride(ColorKind.C0, c); });
+            }
+            const tcm = (a as any).tevColors0 as Record<string, number[]> | undefined;
+            if (tcm) {
+                for (let i = 0; i < inst.materialInstances.length; i++) {
+                    const mi = inst.materialInstances[i];
+                    let v = tcm[mi.name] ?? tcm[String(i)];
+                    if (!v) for (const pat in tcm) if (pat.startsWith('*') && mi.name.includes(pat.slice(1))) { v = tcm[pat]; break; }
+                    if (v) mi.setColorOverride(ColorKind.C0, { r: v[0] / 255, g: v[1] / 255, b: v[2] / 255, a: (v[3] ?? 255) / 255 });
+                }
+            }
+            // KCOLOR0 (SMS_InitPacket_OneTevKColor): BossGesso, BossTelesa, Pakkun, BossEelTooth (alphaOnly preserves RGB)
+            const kc0 = (a as any).kColor0 as number[] | undefined;
+            if (kc0) {
+                const only = (a as any).kColor0Material as string | undefined;
+                const idx = (a as any).kColor0MaterialIndex as number | undefined;
+                const alphaOnly = !!(a as any).kColor0AlphaOnly;
+                inst.materialInstances.forEach((mi, i) => {
+                    if (only ? mi.name !== only : (idx !== undefined && i !== idx)) return;
+                    if (alphaOnly) {
+                        const baseK = mi.materialData.material.colorConstants[0];
+                        mi.setColorOverride(ColorKind.K0, { r: baseK.r, g: baseK.g, b: baseK.b, a: kc0[3] / 255 });
+                    } else {
+                        mi.setColorOverride(ColorKind.K0, { r: kc0[0] / 255, g: kc0[1] / 255, b: kc0[2] / 255, a: (kc0[3] ?? 255) / 255 });
+                    }
+                });
+            }
+            // KCOLOR1: BossTelesa spicy/body tint
+            const kc1 = (a as any).kColor1 as number[] | undefined;
+            if (kc1) {
+                const only = (a as any).kColor1Material as string | undefined;
+                const c = { r: kc1[0] / 255, g: kc1[1] / 255, b: kc1[2] / 255, a: (kc1[3] ?? 255) / 255 };
+                for (const mi of inst.materialInstances) if (!only || mi.name === only) mi.setColorOverride(ColorKind.K1, c);
             }
             // (TEnemyManager::copyFromShared: an enemy sharing an animation shows its shared MActor's pose)
             const am = (a as any).sharedPose || a.mactor!;
@@ -1078,14 +1213,18 @@ export class GameLayer {
                 for (const p of parts) mat4.copy(p.inst.modelMatrix, inst.shapeInstanceState.jointToWorldMatrixArray[p.joint] || inst.modelMatrix);
             }
             // its material animations (BPK / BTP / BTK / BRK) at the game's frames
-            const st = a.mactor!.anmState();
+            const stAnm = a.mactor!.anmState();
             const mm = m as any;
             if (!mm.mat) mm.mat = [null, '', '', '', '', ''].map(() => ({ name: '', pin: new PinnedAnimationController(30) }));
             for (const t of [1, 2, 3, 4]) {
-                const cur = st[t];
-                if (!cur) continue;
+                const cur = stAnm[t];
                 const slot = mm.mat[t];
+                if (!cur) {
+                    if (slot.name !== '') { slot.name = ''; clearSlot(inst, t); }
+                    continue;
+                }
                 if (cur.name !== slot.name) {
+                    clearSlot(inst, t);
                     slot.name = cur.name;
                     const f = this.files.get((a.mactor!.data.folder + '/' + cur.name + ['', '.bpk', '.btp', '.btk', '.brk'][t]).toLowerCase());
                     try {
@@ -1101,10 +1240,13 @@ export class GameLayer {
             }
         }
         if (made.length) {
+            setAmbient(made, r!.objectAmbient);
             swapTextures(this.device, r!.renderHelper.renderInstManager.gfxRenderCache, r!.rarc, made);
             r!.modelInstances.push(...made);
         }
-        for (const [a, m] of this.simMirrors) if (!seen.has(a)) { m.inst.visible = false; const ps = (m as any).parts; if (ps) for (const p of ps) p.inst.visible = false; }
+        const stale: LiveActor[] = [];
+        for (const a of this.simMirrors.keys()) if (!seen.has(a)) stale.push(a);
+        if (stale.length) this.dropSimMirrors(stale);
     }
 
     /**
@@ -1128,8 +1270,8 @@ export class GameLayer {
                 p = { mactor: m, baseTR: base, scale: o.scale, drawn } as any as LiveActor;
                 this.simModelProxies.set(m, p);
             }
-            const n = st.nodeOf.get(o);
-            out.push({ a: p, type: n ? n.type : '', place: [o.pos.x, o.pos.y, o.pos.z] });
+            const n = st.nodeOf.get(o), lp = o.loadPos || o.initialPos || o.pos;
+            out.push({ a: p, type: n ? n.type : '', place: [lp.x, lp.y, lp.z] });
         };
         // TMario's mSurfGesso (gpMapObjManager's surfgeso of that colour) on his base matrix while he
         // surfs (MarioDraw.cpp: checkStatusType(0x10000)); the viewer's posed Mario gives the matrix
@@ -1173,7 +1315,8 @@ export class GameLayer {
                 p = { mactor: m, get baseTR() { return o.baseTR; }, scale: o.scale, drawn: () => o.drawn(), get locals() { return em.mModel.locals; } } as any;
                 this.simModelProxies.set(o.mactor || o, p);
             }
-            out.push({ a: p, type: '', place: [o.pos.x, o.pos.y, o.pos.z] });
+            const n = st.nodeOf.get(o), lp = o.loadPos || o.initialPos || o.pos;
+            out.push({ a: p, type: n ? n.type : '', place: [lp.x, lp.y, lp.z] });
         }
         for (const o of st.objects) {
             if (o instanceof ModelGate) { add(o, o.unk78, o.baseTR, () => !!(o.unk70 & 1)); const pp = o.unk78 && this.simModelProxies.get(o.unk78); if (pp) (pp as any).gateMovie = true; }
@@ -1200,14 +1343,14 @@ export class GameLayer {
         if (hm) {
             const { n, cell, origin, heights } = hm;
             const positions = new Float32Array(n * n * 3);
-            let far = Infinity;
-            for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) far = Math.min(far, heights[i * 128 + j]);
+            let far = typeof (hm as any).far === 'number' ? (hm as any).far : Infinity;
+            if (!Number.isFinite(far)) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) far = Math.min(far, heights[i * 128 + j]);
             for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
                 const k = (i * n + j) * 3;
                 positions[k] = origin.x + (i + 0.5) * cell; positions[k + 1] = heights[i * 128 + j] + origin.y; positions[k + 2] = origin.z + (j + 0.5) * cell;
             }
             const idx: number[] = [];
-            const wet = (i: number, j: number) => heights[i * 128 + j] > far;
+            const wet = (i: number, j: number) => heights[i * 128 + j] > far + 1e-3;
             for (let i = 0; i + 1 < n; i++) for (let j = 0; j + 1 < n; j++) {
                 if (!wet(i, j) || !wet(i + 1, j) || !wet(i, j + 1) || !wet(i + 1, j + 1)) continue;
                 const a = i * n + j, b = (i + 1) * n + j, c = i * n + j + 1, d = (i + 1) * n + j + 1;
@@ -1282,11 +1425,16 @@ export class GameLayer {
         const P = st.world.pollution;
         if (!P) return;
         if (!this.goop || this.goop.stage !== st) {
-            if (this.goop) for (const g of this.goop.insts) if (g) g.visible = false;
+            if (this.goop) {
+                const old = new Set<any>(this.goop.insts.filter(Boolean));
+                for (const g of old) g.visible = false;
+                if (this.renderer && old.size) this.renderer.modelInstances = this.renderer.modelInstances.filter((x) => !old.has(x));
+            }
             const made: J3DModelInstanceSimple[] = [];
             const insts = P.layers.map((L: any) => {
                 if (L.planeType === 6) return null;
-                const inst = this.makeInstance({ f: `map/pollution/${L.name}.bmd` });
+                const bpk = `map/pollution/${L.name}.bpk`;
+                const inst = this.makeInstance({ f: `map/pollution/${L.name}.bmd`, bpk: this.files.has(bpk.toLowerCase()) ? bpk : undefined });
                 if (inst) made.push(inst);
                 return inst;
             });
@@ -1294,7 +1442,7 @@ export class GameLayer {
             this.goop = { stage: st, frame: -1, insts, bufs: [] };
         }
         const G = this.goop;
-        for (const g of G.insts) if (g) g.visible = this.live;
+        for (const g of G.insts) if (g) g.visible = this.live && this.showObjects;
         // each layer's joints as its TJointModel leaves them (a killed joint's shapes hidden: Bianco's "reset" goop)
         P.layers.forEach((L: any, i: number) => {
             const inst = G.insts[i], jm = inst ? pollutionJoints(L) : null;
@@ -1337,8 +1485,7 @@ export class GameLayer {
                 if (by < r0) r0 = by;
                 if (by + 4 > r1) r1 = by + 4;
             }
-            kept.last.set(m); kept.sent = true;
-            if (r1 < 0) return;
+            if (r1 < 0) { kept.last.set(m); kept.sent = true; return; }
             try {
                 const D: any = this.device, gl: WebGL2RenderingContext | undefined = D.gl, T: any = gfx;
                 if (first || !gl || !T.gl_texture || T.width !== w || T.height !== h) this.device.uploadTextureData(gfx, 0, [rgba]);
@@ -1349,6 +1496,7 @@ export class GameLayer {
                     gl.bindTexture(gl.TEXTURE_2D, T.gl_texture);
                     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r0, w, r1 - r0, D.translateTextureFormat(T.pixelFormat), D.translateTextureType(T.pixelFormat), rgba, r0 * w * 4);
                 }
+                kept.last.set(m); kept.sent = true;
             } catch { }
         });
     }
@@ -1540,10 +1688,11 @@ export class GameLayer {
                 if (f) {
                     const cache = r.renderHelper.renderInstManager.gfxRenderCache;
                     let data: J3DModelData | null = (r as any)._fitData || null;
-                    if (!data) try { data = (r as any)._fitData = new J3DModelData(this.device, cache, BMD.parse(new ArrayBufferSlice(f.buffer as ArrayBuffer, f.byteOffset, f.byteLength))); } catch (e) { console.warn('[game layer] WireFitting', e); }
+                    if (!data) try { data = (r as any)._fitData = new J3DModelData(this.device, cache, BMD.parse(new ArrayBufferSlice(f.buffer as ArrayBuffer, f.byteOffset, f.byteLength))); r.destroyables.push(data); } catch (e) { console.warn('[game layer] WireFitting', e); }
                     const mats: Mtx[] = data ? want.wires.flatMap((w: any) => w.fittings || []) : [];
                     while (this.fittingInsts.length < mats.length) {
-                        const m = new J3DModelInstanceSimple(data!); m.passMask = SMSPass.MAIN;
+                        const m = new J3DModelInstanceSimple(data!); m.passMask = SMSPass.MAIN; (m as any).isPlayer = true;
+                        setAmbient([m], r.objectAmbient);
                         this.fittingInsts.push(m); r.modelInstances.push(m); this.actorModels.push(m);
                     }
                     mats.forEach((B, i) => {
@@ -1570,7 +1719,9 @@ export class GameLayer {
                 // TTalkCursor::perform's CUE_DRAW: GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE)
                 for (const md of bmd.mat3.materialEntries) { md.gxMaterial.ropInfo.depthTest = true; md.gxMaterial.ropInfo.depthFunc = GX.CompareType.ALWAYS; md.gxMaterial.ropInfo.depthWrite = true; }
                 const data = new J3DModelData(this.device, r.renderHelper.renderInstManager.gfxRenderCache, bmd);
-                const m = new J3DModelInstanceSimple(data); m.passMask = SMSPass.MAIN;
+                r.destroyables.push(data);
+                const m = new J3DModelInstanceSimple(data); m.passMask = SMSPass.MAIN; (m as any).isPlayer = true;
+                setAmbient([m], r.objectAmbient);
                 const bck = F.get('cursor_b/icon_rot.bck'), brk = F.get('cursor_b/icon_flash.brk');
                 if (bck) m.bindANK1(BCK.parse(sl(bck)));
                 if (brk) m.bindTRK1(BRK.parse(sl(brk)));
@@ -1611,6 +1762,57 @@ export class GameLayer {
         if (r.mirrorIndex !== was) console.info(`[mirror] ${r.mirrorIndex < 0 ? 'none' : 'mirror ' + r.mirrorIndex} (cube ${i})`);
     }
 
+    private hbOut: number[] = [];
+    /**
+     * Active THitActor cylinders in the current simulated stage, packed flat (stride 7):
+     * [x, y, z, radius, height, category (0=mario, 1=enemy/boss, 2=npc/animal, 3=object/item), isAttack (0=damage, 1=attack), ...].
+     * Returns null when no simulated stage is active.
+     */
+    public hitboxes(): number[] | null {
+        const st = this.wireStage || (this.sim && this.sim.stage);
+        if (!st || !st.world) return null;
+        const w = st.world, G = w.groups, out = this.hbOut;
+        out.length = 0;
+        const seen = new Set<any>();
+        const pushActor = (a: HitActor | null | undefined, gIdx: number) => {
+            if (!a || seen.has(a) || !a.pos) return;
+            seen.add(a);
+            if (typeof (a as any).checkLiveFlag === 'function' && (a as any).checkLiveFlag(LF.DEAD)) return;
+            const hf = a.hitFilter | 0;
+            if (hf & HF.NO_COLLISION) return;
+            if (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.WATER)) return;
+            // Skip pure invisible triggers already drawn by "Show invisible triggers"
+            const nt = st.nodeOf && st.nodeOf.get(a)?.type;
+            if (nt && HB_SKIP_TYPES.has(nt)) return;
+            if ((a as any).individualName === 'ChangeStageMerrygoround') return;
+            const px = a.pos.x, py = a.pos.y, pz = a.pos.z;
+            if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) return;
+            let cat = 3;
+            if (gIdx === IDX.PLAYER || a === w.mario || a === st.player || (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.PLAYER))) cat = 0;
+            else if (gIdx === IDX.ENEMY || gIdx === IDX.BOSS || (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.ENEMY | HC.BOSS))) cat = 1;
+            else if (gIdx === IDX.NPC || (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.NPC | HC.ANIMAL))) cat = 2;
+            if (cat !== 0 && !this.showObjects) return;
+            const dr = a.damageRadius, dh = a.damageHeight;
+            if (!(hf & HF.NO_DAMAGE) && dr > 0 && dh > 0 && Number.isFinite(dr) && Number.isFinite(dh)) {
+                out.push(px, py, pz, dr, dh, cat, 0);
+            }
+            const ar = a.attackRadius, ah = a.attackHeight;
+            if (!(hf & HF.NO_ATTACK) && ar > 0 && ah > 0 && Number.isFinite(ar) && Number.isFinite(ah)) {
+                out.push(px, py, pz, ar, ah, cat, 1);
+            }
+        };
+        if (G) {
+            for (const k of [IDX.PLAYER, IDX.BOSS, IDX.ENEMY, IDX.NPC, IDX.OBJECT, IDX.ITEM]) {
+                const list = G[k];
+                if (!list) continue;
+                for (let i = 0; i < list.length; i++) pushActor(list[i], k);
+            }
+        }
+        pushActor(st.player as HitActor | null, IDX.PLAYER);
+        pushActor(w.mario as HitActor | null, IDX.PLAYER);
+        return out;
+    }
+
     // ------------------------------------------------------------ drawing
     /**
      * Draw the frame: cam is the viewer's three.js camera (matrixWorld, fov in degrees, aspect,
@@ -1643,6 +1845,11 @@ export class GameLayer {
             r.modelInstances = r.modelInstances.filter((x) => !drop.has(x));
             this.marios.delete(k);
         }
+        mat4.copy(this.camera.worldMatrix, cam.matrixWorld.elements);
+        this.camera.worldMatrixUpdated();
+        this.camera.fovY = (cam.fov * Math.PI) / 180;
+        this.camera.aspect = cam.aspect;
+        this.camera.setClipPlanes(cam.near, cam.far);
         let _pt = performance.now();
         this.viewCam = cam;
         this.syncSim(sim, group);
@@ -1663,13 +1870,17 @@ export class GameLayer {
                 // the NPCs' and enemies' circles (TLiveActor::requestShadow at CUE_CALC_VIEW)
                 const G = st.world.groups;
                 // every live actor with a model (TLiveActor::perform / performOnlyDraw, the enemy managers, TMapObjBase's simple view calc); Mario's own above
-                const seen = new Set<any>();
-                if (G) for (let k = 0; k < G.length; k++) if (k !== 6) for (const a of G[k] || []) {
-                    if (seen.has(a)) continue; seen.add(a);
+                const seenSh = new Set<any>();
+                if (G && this.showObjects) for (let k = 0; k < G.length; k++) if (k !== 6) for (const a of G[k] || []) {
+                    if (seenSh.has(a)) continue; seenSh.add(a);
+                    if ((a as any).mactor || (a as any).mMActor || (a as any).model) S.addActor(a, col, eye, this.shadowLight);
+                }
+                if (st.world.extras && this.showObjects) for (const a of st.world.extras) {
+                    if (seenSh.has(a)) continue; seenSh.add(a);
                     if ((a as any).mactor || (a as any).mMActor || (a as any).model) S.addActor(a, col, eye, this.shadowLight);
                 }
                 // TMBindShadowBody::entryDrawShadow from a drawObject (THanaSambo)
-                if (G) for (const k of [7, 8, 9]) for (const a of (G[k] || []) as any[]) if (a.unk1AC && typeof a.drawObject === 'function' && a.drawObject() && a.mactor) { const m = a.mactor.anmMtxAll(a.baseTR, a.scale); if (m) S.addBody(a, a.unk1AC, m, col, this.shadowLight, eye); }
+                if (G && this.showObjects) for (const k of [7, 8, 9]) for (const a of (G[k] || []) as any[]) if (a.unk1AC && typeof a.drawObject === 'function' && a.drawObject() && a.mactor) { const m = a.mactor.anmMtxAll(a.baseTR, a.scale); if (m) S.addBody(a, a.unk1AC, m, col, this.shadowLight, eye); }
             }
         }
         this.perf.shadow += performance.now() - _pt; _pt = performance.now();
@@ -1677,11 +1888,6 @@ export class GameLayer {
         this.syncTalkCursor();
         this.syncObjects();
         this.perf.objects += performance.now() - _pt; _pt = performance.now();
-        mat4.copy(this.camera.worldMatrix, cam.matrixWorld.elements);
-        this.camera.worldMatrixUpdated();
-        this.camera.fovY = (cam.fov * Math.PI) / 180;
-        this.camera.aspect = cam.aspect;
-        this.camera.setClipPlanes(cam.near, cam.far);
         this.pickMirror(r, marios);
         const vi = this.viewerInput;
         vi.time = timeMs; vi.deltaTime = 16; vi.backbufferWidth = w; vi.backbufferHeight = h;
@@ -1696,6 +1902,12 @@ export class GameLayer {
         return true;
     }
 }
+
+const HB_SKIP_TYPES = new Set([
+    'MapObjChangeStage', 'MapObjChangeStageHipDrop', 'MapObjStartDemo',
+    'WarpArea', 'DamageObj', 'HideObj', 'WaterHitHideObj', 'FruitHitHideObj',
+    'HipDropHideObj', 'WaterRecoverObj', 'MareEventPoint',
+]);
 
 /** whether two byte arrays of the same length hold the same bytes (compared 4 at a time where they line up) */
 function sameBytes(a: Uint8Array, b: Uint8Array) {
@@ -1747,8 +1959,9 @@ function findLight(r: SunshineRenderer, name: string) {
 /** GXSetChanAmbColor(GX_COLOR0A0, …): the light group's ambient colour on the models' materials. */
 function setAmbient(models: J3DModelInstanceSimple[], amb: { r: number, g: number, b: number, a: number } | null) {
     if (!amb) return;
+    const c = { r: amb.r / 255, g: amb.g / 255, b: amb.b / 255, a: amb.a / 255 };
     for (const m of models)
-        m.modelMaterialData.materialData?.forEach((md: any) => { md.material.colorAmbRegs[0] = { r: amb.r / 255, g: amb.g / 255, b: amb.b / 255, a: amb.a / 255 }; });
+        for (const mi of m.materialInstances) mi.materialData.material.colorAmbRegs[0] = { ...c };
 }
 
 (window as any).GameLayer = GameLayer;

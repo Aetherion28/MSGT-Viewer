@@ -280,7 +280,7 @@ export class FruitBasketEvent extends FruitBasket {
 register('FruitHitHideObj', (w, n) => new FruitHitHideObj(w, n));
 register('FruitBasket', (w, n) => new FruitBasket(w, n));
 register('FruitBasketEvent', (w, n) => new FruitBasketEvent(w, n));
-register('HideObj', (w, n) => new HideObjBase(w, n));
+register('HideObj', (w, n) => new HideObj(w, n));
 register('HipDropHideObj', (w, n) => new HipDropHideObj(w, n));
 register('WaterHitHideObj', (w, n) => new WaterHitHideObj(w, n));
 register('WaterHitPictureHideObj', (w, n) => new WaterHitPictureHideObj(w, n));

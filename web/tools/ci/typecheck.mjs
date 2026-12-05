@@ -16,22 +16,22 @@ writeFileSync(cfg, JSON.stringify({
         target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', lib: ['ES2023', 'DOM', 'DOM.Iterable'],
         strict: false, noImplicitAny: false, noFallthroughCasesInSwitch: true, noEmit: true, skipLibCheck: true,
         isolatedModules: true, useDefineForClassFields: false, experimentalDecorators: true, esModuleInterop: true,
-        resolveJsonModule: true, allowJs: false, types: [], typeRoots: [join(web, 'node_modules/@types'), join(web, 'node_modules/@webgpu')],
+        resolveJsonModule: true, allowJs: false, types: [], typeRoots: [join(web, 'node_modules/@types').replace(/\\/g, '/'), join(web, 'node_modules/@webgpu').replace(/\\/g, '/')],
     },
-    include: [join(web, 'src/**/*.ts'), join(web, 'node_modules/@webgpu/types/dist/index.d.ts')],
+    include: [join(web, 'src/**/*.ts').replace(/\\/g, '/'), join(web, 'node_modules/@webgpu/types/dist/index.d.ts').replace(/\\/g, '/')],
 }));
 let out = '';
-try { out = execFileSync(join(web, 'node_modules/.bin/tsc'), ['-p', cfg], { cwd: web, encoding: 'utf8', maxBuffer: 1 << 26 }); }
+try { out = execFileSync(process.execPath, [join(web, 'node_modules/typescript/bin/tsc'), '-p', cfg], { cwd: web, encoding: 'utf8', maxBuffer: 1 << 26 }); }
 catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
 // "file(line,col): error TSnnnn: message", keyed without the line so edits elsewhere don't move it
-const now = out.split('\n').map((l) => l.match(/^(.+?)\(\d+,\d+\): error (TS\d+): (.*)$/)).filter(Boolean).map((m) => `${m[1].replace(/\\/g, '/')}: ${m[2]}: ${m[3]}`).sort();
+const now = out.split(/\r?\n/).map((l) => l.match(/^(.+?)\(\d+,\d+\): error (TS\d+): (.*)$/)).filter(Boolean).map((m) => `${m[1].replace(/\\/g, '/')}: ${m[2]}: ${m[3]}`).sort();
 if (!now.length && !/error/.test(out) && out.trim()) console.log(out.trim());
 if (process.argv.includes('--update')) {
     writeFileSync(baselinePath, now.join('\n') + '\n');
     console.log(`baseline: ${now.length} errors`);
     process.exit(0);
 }
-const base = existsSync(baselinePath) ? readFileSync(baselinePath, 'utf8').split('\n').filter(Boolean) : [];
+const base = existsSync(baselinePath) ? readFileSync(baselinePath, 'utf8').split(/\r?\n/).filter(Boolean) : [];
 const left = new Map();
 for (const k of base) left.set(k, (left.get(k) || 0) + 1);
 const fresh = [];

@@ -28,10 +28,10 @@ export function addModel(w: GlbWriter, model: bmd.Model, prefix: string, kind = 
             continue;
         }
         if (kind === 'map' && mat && mat.lit && mesh.nrm) {
-            const [mi, entry] = materialFor(w, model, mat, prefix, false, true);
+            const [mi, entry] = materialFor(w, model, mat, prefix, false, true, anims);
             const luv = entry ? uvFor(mesh, entry) : null;
             const lcol = mat.useVertexColor ? color : null;
-            w.addArrays(name, mesh.pos, mesh.tris, mi, luv, lcol, mesh.nrm, gxTevUvs(mesh, mat));
+            w.addArrays(name, mesh.pos, mesh.tris, mi, luv, lcol, mesh.nrm, gxTevUvs(mesh, mat, anims));
             tris += mesh.tris.length / 3;
             continue;
         }

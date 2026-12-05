@@ -29,7 +29,8 @@ import { AT } from '../actortypes.js';
 import { register } from '../scene.js';
 import { SE } from '../soundids.js';
 import '../sound.js';
-import type { mat4 } from 'gl-matrix';
+import { mat4 } from 'gl-matrix';
+import { Skeleton } from '../skeleton.js';
 import { MTXConcat } from '../mapobj/lib.js';
 
 // ---------------------------------------------------------------- params
@@ -350,6 +351,7 @@ export class Koopa extends SpineEnemy {
     mNeckFocus = 1;
     /** the joints' world matrices as the last calc left them (with the neck callback) */
     joints: mat4[] | null = null;
+    locals: mat4[] = [];
     private tubRef: KoopaBathtub | null = null;
     constructor(w: World, name = 'クッパ') {
         super(w, name);
@@ -567,6 +569,18 @@ export class Koopa extends SpineEnemy {
         const a = this.mactor;
         if (!a) return;
         this.joints = a.anmMtxAll(this.baseTR, this.scale, (j, w) => { if (j === this.mHeadJoint) this.neckCallback(w); });
+        const sk = Skeleton.of(a.data.files.scene(a.model));
+        if (sk && this.joints) {
+            const B = this.baseTR, sc = this.scale;
+            const root = mat4.fromValues(B[0] * sc.x, B[4] * sc.x, B[8] * sc.x, 0, B[1] * sc.y, B[5] * sc.y, B[9] * sc.y, 0, B[2] * sc.z, B[6] * sc.z, B[10] * sc.z, 0, B[3], B[7], B[11], 1);
+            const inv = mat4.create();
+            for (const j of sk.order) {
+                const p = sk.parent[j], P = p >= 0 ? this.joints[p] : root;
+                this.locals[j] = this.locals[j] || mat4.create();
+                if (mat4.invert(inv, P)) mat4.mul(this.locals[j], inv, this.joints[j]);
+                else mat4.identity(this.locals[j]);
+            }
+        }
     }
     // ------------------------------------------------ the hit volumes
     /** breathFlame: the next flame from his mouth, unless the last one is still too near */

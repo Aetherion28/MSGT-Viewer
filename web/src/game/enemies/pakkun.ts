@@ -145,8 +145,10 @@ export class Pakkun extends SmallEnemy {
     }
     shootIn() { this.unk194.appear(); this.unk194.set(); }
     shoot() { this.unk194.shoot(); }
-    /** For the viewer: the root joint's swelling (PakkunRootCallback / 2). */
+    /** For the viewer: the root joint's swelling (PakkunRootCallback / 2) and goop alpha (KCOLOR0). */
     rootScale() { return this.hitPoints === this.maxHitPoints() ? 1 : this.unk1B8; }
+    get kColor0() { return [255, 255, 255, this.unk1B2a]; }
+    kColor0AlphaOnly = true;
 }
 
 export class StayPakkun extends Pakkun {
@@ -156,7 +158,7 @@ export class StayPakkun extends Pakkun {
     load(s: Stream) { super.load(s); this.unk199 = 1; }
     init(m: any) {
         super.init(m);
-        this.unk19C = [0, 1].map(() => { const s = new PakkunSeed(this.world); s.loadInit(this, 'seed.bmd'); return s; });
+        this.unk19C = [0, 1].map(() => { const s = new PakkunSeed(this.world); s.loadInit(this, 'seed.bmd'); s.drawn = () => false; return s; });
         this.spine!.initWith(PakkunNerves.stayHide);
     }
     reset() {
@@ -208,10 +210,6 @@ export class StayPakkun extends Pakkun {
     kill() { SmallEnemy.prototype.kill.call(this); this.unk194.kill(); for (const s of this.unk19C!) s.kill(); }
     shoot() { this.unk194.shoot(); }
     getSaveParam(): any { return (this.manager as PakkunManager).unk60; }
-    perform(cue: number) {
-        if (!this.checkLiveFlag(LF.UNK200)) for (const s of this.unk19C || []) s.perform(cue);
-        super.perform(cue);
-    }
 }
 
 /** TPakkunSeed (TEnemyAttachment): the seed a Piranha Plant grows from, and the goop ball it shoots. */

@@ -6,8 +6,9 @@ import * as RARC from '../noclip/Common/JSYSTEM/JKRArchive.js';
 import { BMD } from '../noclip/Common/JSYSTEM/J3D/J3DLoader.js';
 import { mat4 } from 'gl-matrix';
 
-export type TriggerKind = 'stage' | 'stageHipDrop' | 'demo' | 'warp' | 'areaCyl' | 'camera' | 'area' | 'stream' | 'wire' | 'shadow'
-    | 'mirror' | 'sound' | 'fastA' | 'fastB' | 'fastC' | 'cube' | 'enemy';
+export type TriggerKind = 'stage' | 'stageHipDrop' | 'demo' | 'warp' | 'damage' | 'hide' | 'waterHide' | 'fruitHide' | 'hipDropHide'
+    | 'waterRecover' | 'eventPoint' | 'areaCyl' | 'camera' | 'area' | 'stream' | 'wire' | 'shadow'
+    | 'mirror' | 'sound' | 'soundFx' | 'fastA' | 'fastB' | 'fastC' | 'cube' | 'enemy';
 export interface Trigger {
     kind: TriggerKind;
     label: string;
@@ -20,19 +21,30 @@ export interface Trigger {
 
 export const TRIG_STYLE: Record<string, [string, string]> = {
     stage: ['#ff3b3b', 'Load zone'], stageHipDrop: ['#ff8a3b', 'Load zone (ground pound)'], demo: ['#ff4fd8', 'Cutscene trigger'],
-    warp: ['#a66bff', 'Warp'], areaCyl: ['#9aa3ad', 'Area cylinder'], camera: ['#3b8bff', 'Camera cube'], area: ['#33d6e0', 'Area cube'],
+    warp: ['#a66bff', 'Floor swap'], damage: ['#ff2457', 'Damage zone'], hide: ['#ffe14d', 'Hidden (head hit)'],
+    waterHide: ['#47c8ff', 'Hidden (spray)'], fruitHide: ['#9be53d', 'Hidden (fruit)'], hipDropHide: ['#ffad42', 'Hidden (ground pound)'],
+    waterRecover: ['#26a8ff', 'Water refill'], eventPoint: ['#38e4c8', 'Event spray point'],
+    areaCyl: ['#9aa3ad', 'Area cylinder'], camera: ['#3b8bff', 'Camera cube'], area: ['#33d6e0', 'Area cube'],
     stream: ['#2fd18b', 'Flow cube'], wire: ['#ffd23b', 'Wire cube'], shadow: ['#6b6b80', 'Shadow cube'], mirror: ['#f2f2f2', 'Mirror cube'],
-    sound: ['#7bdc4b', 'Sound cube'], fastA: ['#b07a4b', 'Draw cube A'], fastB: ['#b07a4b', 'Draw cube B'], fastC: ['#b07a4b', 'Draw cube C'],
+    sound: ['#7bdc4b', 'Sound cube'], soundFx: ['#54c77b', 'Sound FX cube'],
+    fastA: ['#b07a4b', 'Draw cube A'], fastB: ['#b07a4b', 'Draw cube B'], fastC: ['#b07a4b', 'Draw cube C'],
     cube: ['#cccccc', 'Cube'], enemy: ['#ff5a1f', 'Enemy zone'],
 };
 export const ENEMY_ZONE_COLOR: Record<string, string> = { bomb: '#ff5a1f', bomb2: '#ffb21f', hide: '#8fd14f', unhide: '#4fc3d1' };
 
 const CUBES: Record<string, TriggerKind> = {
     'カメラキューブテーブル': 'camera', 'エリアキューブテーブル': 'area', '流れキューブテーブル': 'stream', 'ワイヤーキューブテーブル': 'wire',
-    '影キューブテーブル': 'shadow', '鏡キューブテーブル': 'mirror', 'サウンド切り替えキューブテーブル': 'sound', '高速Ａキューブテーブル': 'fastA',
-    '高速Ｂキューブテーブル': 'fastB', '高速Ｃキューブテーブル': 'fastC',
+    '影キューブテーブル': 'shadow', '鏡キューブテーブル': 'mirror', 'サウンド切り替えキューブテーブル': 'sound', 'サウンドエフェクトキューブテーブル': 'soundFx',
+    '高速Ａキューブテーブル': 'fastA', '高速Ｂキューブテーブル': 'fastB', '高速Ｃキューブテーブル': 'fastC',
 };
 const STAGE_CHANGE: Record<string, TriggerKind> = { MapObjChangeStage: 'stage', MapObjChangeStageHipDrop: 'stageHipDrop', ChangeStageMerrygoround: 'stage' };
+const HIDE_TRIGGERS: Record<string, [TriggerKind, number, number, number]> = {
+    HideObj: ['hide', 100, 60, -10],
+    WaterHitHideObj: ['waterHide', 60, 20, 0],
+    FruitHitHideObj: ['fruitHide', 100, 60, 0],
+    HipDropHideObj: ['hipDropHide', 100, 60, 0],
+    WaterRecoverObj: ['waterRecover', 40, 40, 0],
+};
 
 // ---------------------------------------------------------------- scene.bin (JDrama NameRef tree)
 const sjis = new TextDecoder('shift_jis');
@@ -177,10 +189,28 @@ export function buildTriggers(rarc: RARC.JKRArchive): Trigger[] {
             out.push({ kind: STAGE_CHANGE[o.type] || 'demo', label: o.type, pos: [x, y, z], rot: [rx, ry, rz], a: 100 * Math.max(sx, sz), b: 100 * sy, c: 0, info: val });
         } else if (o.type === 'WarpArea') {
             const n = o.payload.byteLength;
-            const info = n >= 44 ? [o.payload.getUint32(n - 8), o.payload.getUint32(n - 4)] : [0, 0];
+            const info = n >= 44 ? [(o.payload.getUint32(n - 8) << 16) >> 16, (o.payload.getUint32(n - 4) << 16) >> 16] : [0, 0];
             out.push({ kind: 'warp', label: o.type, pos: [x, y, z], rot: [rx, ry, rz], a: 100 * sx, b: 100 * sy, c: 0, info });
         } else if (o.type === 'AreaCylinder' || o.type === 'AreaSphere') {
             out.push({ kind: 'areaCyl', label: o.name, pos: [x, y, z], rot: [0, 0, 0], a: sx * 50, b: sy * 50, c: 0, info: 0 });
+        } else if (o.type === 'DamageObj') {
+            try {
+                const p0 = lstrEnd(o.payload, 36);
+                for (const p of [p0, p0 + 4]) {
+                    if (p + 2 > o.payload.byteLength) continue;
+                    const ln = o.payload.getUint16(p);
+                    const s = String.fromCharCode(...o.bytes.subarray(p + 2, p + 2 + ln));
+                    if (s === 'normal' || s === 'water') {
+                        out.push({ kind: 'damage', label: o.name || o.type, pos: [x, y, z], rot: [0, 0, 0], a: 50 * sx, b: 100 * sy, c: 0, info: s });
+                        break;
+                    }
+                }
+            } catch { }
+        } else if (HIDE_TRIGGERS[o.type]) {
+            const [kind, br, bh, yOff] = HIDE_TRIGGERS[o.type];
+            out.push({ kind, label: o.name || o.type, pos: [x, y + yOff * sy, z], rot: [0, 0, 0], a: br * Math.max(sx, sz), b: bh * sy, c: 0, info: 0 });
+        } else if (o.type === 'MareEventPoint') {
+            out.push({ kind: 'eventPoint', label: o.name || o.type, pos: [x, y, z], rot: [0, 0, 0], a: 300, b: 600, c: 0, info: 0 });
         }
     }
     const tables = fileData(rarc, 'map/tables.bin');

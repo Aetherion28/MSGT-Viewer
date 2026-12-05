@@ -1115,7 +1115,7 @@ function moonshineSelectedNode(e: SpineEnemy, current: number, previous: number)
 /** the node that replaces the roll's result (the roll is still made): Petey's route, the blue-coin bird's pattern; -1: none */
 function moonshineReplacedNode(e: SpineEnemy, g: GraphWeb, current: number, previous: number): number {
     const cls = e.constructor.name.replace(/^_/, ''), w = e.world;
-    if (sessionSetting(SessionField.PETEY_ROUTE) && w.map === 2 && (w as any).episode === 4 && cls === 'BossPakkun')
+    if (sessionSetting(SessionField.PETEY_ROUTE) && w.map === 2 && w.stage === 4 && cls === 'BossPakkun')
         return current >= 0 && current < PETEY_PATH.length ? PETEY_PATH[current] : -1;
     const pattern = sessionSetting(SessionField.GELATO_BLUE_BIRD_PATTERN) ?? 0;
     if (pattern < 1 || pattern > 4 || previous !== -1 || e.actorType !== (0x00800001 | 0)) return -1;

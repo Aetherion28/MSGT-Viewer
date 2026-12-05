@@ -654,8 +654,10 @@ export class MammaBlockRotate extends MapObjBase {
         const R = mapJointObjs(this.world).getChild(0)?.getChild(0)?.getChild(0);
         this.joint13C = R?.getChild(1) ?? null; this.joint140 = R?.getChild(2) ?? null;
         this.unk13C = at(1);
+        if (this.joint13C) moveJoint(this.joint13C, 0, this.unk13C.h, 0);
         if (this.unk144) { this.unk144.setUp(); this.unk144.moveTrans(new V3(0, this.unk13C.h, 0)); }
         this.unk140 = at(2);
+        if (this.joint140) moveJoint(this.joint140, 0, this.unk140.h, 0);
         if (this.unk148) { this.unk148.setUp(); this.unk148.moveTrans(new V3(0, this.unk140.h, 0)); }
     }
     load(s: Stream) {

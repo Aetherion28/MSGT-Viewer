@@ -393,7 +393,20 @@ export class BossTelesa extends SpineEnemy {
         if (this.slot) this.slot.unk1E4 = [0, 0, 0];
         this.telesaManager = w.search('テレサマネージャー') as TelesaManager | null;
         for (let i = 0; i < 5; i++) newAndRegisterObj(w, 'bottle_large');
-        // (the particles, and the slot frame srot_waku.bmd as TSharedParts: drawing only)
+        // TBossTelesa::loadAfter (bosstelesa.cpp:1088-1092): belly slot frame srot_waku.bmd follows mSlot joint 0
+        if (this.slot && w.files.scene('btelesa/srot_waku.bmd')) {
+            const sl = this.slot;
+            const frame = new LiveActor(w, 'srot_waku');
+            frame.manager = this.manager;
+            frame.mactor = frame.createMActorByName('srot_waku.bmd');
+            frame.manager = null;
+            frame.offLiveFlag(LF.ENABLE_CLIPPING);
+            frame.perform = () => { };
+            Object.defineProperty(frame, 'baseTR', { get: () => sl.baseTR, set: () => { }, configurable: true });
+            Object.defineProperty(frame, 'scale', { get: () => sl.scale, set: () => { }, configurable: true });
+            frame.drawn = () => sl.drawn();
+            w.extras.push(frame);
+        }
         for (const n of ['ゲッソー 0', 'ゲッソー 1']) { const g = w.search(n) as LiveActor | null; if (g && g.onLiveFlag) g.onLiveFlag(LF.DEAD); }
     }
     reset() {
@@ -406,6 +419,9 @@ export class BossTelesa extends SpineEnemy {
         this.world.events.push({ t: this.world.tickCount, kind: 'demoCamera', data: { name: 'btelesa_roll_camera' } });
     }
     get ready() { return !!(this.roulettes[0] && this.roulettes[1] && this.roulettes[2] && this.slot); }
+    get kColor0() { return this.unk34C; }
+    get kColor1() { return this.unk348; }
+    kColor1Material = '_mat_body';
     moveObject() {
         if (this.checkLiveFlag(LF.DEAD) || !this.ready) return;
         const R = this.roulettes as RouletteLike[], w = this.world, a = this.mactor!;
@@ -538,7 +554,7 @@ export class BossTelesa extends SpineEnemy {
     rouletteFall() {
         const R = this.roulettes as RouletteLike[], w = this.world;
         if (R[0].pos.y > R[1].pos.y) {
-            R[0].pos.y = fr(R[0].pos.y - 2);
+            R[0].pos.y = fr(R[0].pos.y - 1);
             if (R[0].mactor) R[0].mactor.setBck('rulet00');
             if (R[0].pos.y > R[1].pos.y + 3) { if (sendToMario(w, this, MSG.TAKE)) this.held = w.mario as unknown as TakeActor; }
             else if (sendToMario(w, this, MSG.DETACH)) { w.sound(SE.BS_TELESA_RLT_SET, this.pos); this.held = null; }
@@ -847,6 +863,8 @@ BossTelesaNerves.die = nerve<BossTelesa>('TNerveBossTelesaDie', (spine: S) => {
                 b.onAllCollision();
                 b.setBckAnm(BCK_WAIT);
                 a.setFromIndex(ANM_BTP, 2);
+                spine.reset();
+                spine.setNext(BossTelesaNerves.prepareSlot);
                 spine.pushAfterCurrent(BossTelesaNerves.prepareSlot);
             } else b.damageRecover();
             return true;
@@ -955,6 +973,7 @@ BossTelesaNerves.prepareSlot = nerve<BossTelesa>('TNerveBossTelesaPrepareSlot', 
         b.unk368 = 0;
         b.forceAllItemKill();
         b.world.sound(b.isSpicy ? SE.BS_TELESA_ESCAPE : SE.BS_TELESA_DISAPPEAR, b.pos);
+        spine.reset();
         spine.setNext(BossTelesaNerves.hide);
         spine.pushAfterCurrent(BossTelesaNerves.hide);
         return true;
@@ -1125,7 +1144,7 @@ BubbleNerves.live = nerve<Bubble>('TNerveBubbleLive', (spine: BS) => {
         b.onLiveFlag(LF.UNK8);
     } else if (b.checkCurAnmEnd(ANM_BCK)) { b.offHitFilter(HF.NO_COLLISION); b.setBckAnm(BUBBLE_BCK_LIVE); }
     const base = P.mSLAddPosBase;
-    if (!b.unk1D0) { if (b.unk1CC < base) b.unk1CC = fr(b.unk1CC + 2); }
+    if (!b.unk1D0) { if (b.unk1CC < base) b.unk1CC = fr(b.unk1CC + 1); }
     else {
         if (spine.time > 40 && b.unk1D1) b.vel.scale(0.98);
         else b.walkBehavior(0, 1);

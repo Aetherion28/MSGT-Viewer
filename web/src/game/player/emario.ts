@@ -214,7 +214,7 @@ export class EnemyMario extends TMarioSim {
             const kd = new AnmData('kagemario', W.files);
             this.mBrushModel = new EMarioPart(W, 'kagemario_brush', 'kagemario/kagemario_brush.bmd', kd);
             this.mStampActor = new EMarioPart(W, 'stamp_koopa_sign', 'kagemario/stamp_koopa_sign/stamp_koopa_sign_model1.bmd', new AnmData('kagemario/stamp_koopa_sign', W.files));
-            W.extras.push(this.mBrushModel, this.mStampActor);
+            W.extras.push(this.mBrushModel);
         }
         this.mDisappearPosition.set(0, 0, 0);
         const ev = W.flags ? W.flags.getFlag(MSF.SHADOW_MARIO_EVENT) : shadowMarioEvent.value;
@@ -839,9 +839,16 @@ export class TEMario extends SpineEnemy {
     init(m: LiveManager | null) {
         if (!m) {
             const c = this.world.search(this.character) as ObjChara | null;
-            const folder = (c && c.folder ? c.folder : '/scene/kagemario').replace(/^\/?scene\//i, '').replace(/^\//, '').toLowerCase();
-            this.mactor = new MActor(folder + '/default.bmd', new AnmData(folder, this.world.files));
-            this.mactor.setAnimation('kagemario_scroll', ANM_BTK);
+            if (c && c.folder) {
+                const folder = c.folder.replace(/^\/?scene\//i, '').replace(/^\//, '').toLowerCase();
+                this.mactor = new MActor(folder + '/default.bmd', new AnmData(folder, this.world.files));
+                this.mactor.setAnimation('kagemario_scroll', ANM_BTK);
+            } else if (this.name !== 'モンテマン') {
+                this.mactor = new MActor('kagemario/default.bmd', new AnmData('kagemario', this.world.files));
+                this.mactor.setAnimation('kagemario_scroll', ANM_BTK);
+            } else {
+                this.mactor = null;
+            }
             this.world.conductor.aloneActors.push(this);
         } else {
             this.manager = m; m.manageActor(this);

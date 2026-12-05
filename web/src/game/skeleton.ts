@@ -101,7 +101,7 @@ const initMode = (sk: Skeleton): CalcMode => (sk.loadFlags & 0xF) === 1 ? 'softi
  */
 export function jointMatricesExact(sk: Skeleton, anm: ANK1 | null, frame: number, base: Mtx, scale: [number, number, number], out: mat4[] = [],
     post?: ((j: number, cur: number[], anmMtx: number[]) => void) | null, rows: number[][] = []): mat4[] {
-    const mode: CalcMode = (sk.loadFlags & 1) ? 'softimage' : 'basic';
+    const mode: CalcMode = (sk.loadFlags & 0xF) === 1 ? 'softimage' : 'basic';
     const a = { anm: rawAnk(anm), frame };
     calcJoints(sk, initMode(sk), base, scale, () => ({ mode, nw: a.anm ? a : null, old: null, ratio: 0, blend: false }), post ? (j, cur) => post(j, cur, rows[j]) : null, rows);
     for (const j of sk.order) out[j] = rowToMat4(rows[j], out[j] || mat4.create());
@@ -113,7 +113,6 @@ export function jointMatricesBlendExact(sk: Skeleton, nw: BlendAnm | null, old: 
     upper?: { joint: number; anm: BlendAnm | null } | null, rows: number[][] = [], locals: mat4[] | null = null,
     newNoTrans?: ((j: number) => boolean) | null): mat4[] {
     const mode: CalcMode = basic ? 'basic' : 'softimage';
-    const curs: number[][] = [];
     const N = nw && nw.anm ? exA(nw) : null, O = old && old.anm ? exA(old) : null;
     const U = upper && upper.anm && upper.anm.anm ? exA(upper.anm) : null;
     const inUpper: boolean[] = [];
@@ -125,16 +124,18 @@ export function jointMatricesBlendExact(sk: Skeleton, nw: BlendAnm | null, old: 
         if (ratio === 0 || !O) return { mode, nw: N, old: null, ratio, blend: false };
         if (ratio === 1 || !N) return { mode, nw: O, old: null, ratio, blend: false };
         return { mode, nw: N, old: O, ratio, blend: true };
-    }, (j, cur) => { if (post) post(j, cur, rows[j]); if (locals) curs[j] = cur.slice(); }, rows);
+    }, post ? (j, cur) => post(j, cur, rows[j]) : null, rows);
     for (const j of sk.order) out[j] = rowToMat4(rows[j], out[j] || mat4.create());
     if (locals) {
-        const P = mat4.create(), inv = mat4.create();
+        const root = rowToMat4(base, mat4.create());
+        mat4.scale(root, root, scale);
+        const inv = mat4.create();
         for (const j of sk.order) {
             const p = sk.parent[j];
-            rowToMat4(p >= 0 ? curs[p] : base, P);
-            mat4.invert(inv, P);
+            const P = p >= 0 ? out[p] : root;
             locals[j] = locals[j] || mat4.create();
-            mat4.mul(locals[j], inv, out[j]);
+            if (mat4.invert(inv, P)) mat4.mul(locals[j], inv, out[j]);
+            else mat4.identity(locals[j]);
         }
     }
     return out;
@@ -213,7 +214,11 @@ export function jointMatricesBlend(sk: Skeleton, nw: BlendAnm | null, old: Blend
         out[j] = out[j] || mat4.create();
         mat4.mul(out[j], P, local);
         if (post) post(j, out[j]);
-        if (locals) { locals[j] = locals[j] || mat4.create(); mat4.invert(inv, P); mat4.mul(locals[j], inv, out[j]); }
+        if (locals) {
+            locals[j] = locals[j] || mat4.create();
+            if (mat4.invert(inv, P)) mat4.mul(locals[j], inv, out[j]);
+            else mat4.identity(locals[j]);
+        }
     }
     return out;
 }

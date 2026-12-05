@@ -24,11 +24,11 @@ export const PICKUP_TYPES: Record<string, string> = { Coin: 'coin', CoinBlue: 'c
 export const TYPE_FOLDERS: Record<string, string> = { NPCMareM: 'marem', NPCMareMB: 'maremb', NPCMareW: 'marew', NPCMareWB: 'marewb',
     AnimalMew: 'mew', AnimalBird: 'bird', NameKuri: 'namekuri2', BombHei: 'bombhei', Cannon: 'cannon', RaccoonDog: 'raccoondog', NPCRaccoonDog: 'raccoondog',
     Gesso: 'mamegesso', LandGesso: 'rikugesso', BossGesso: 'bgeso', PoiHana: 'poihana', PoiHanaRed: 'poihana', SleepPoiHana: 'poihana', StayPakkun: 'pakkun', Pakkun: 'pakkun',
-    HanaSambo: 'sambohead', Yumbo: 'sambohead', ElecNokonoko: 'dennoko', Telesa: 'telesa', LoopTelesa: 'telesa', BoxTelesa: 'telesa', MarioModokiTelesa: 'telesa', BossTelesa: 'telesa',
+    HanaSambo: 'sambohead', Yumbo: 'sambohead', ElecNokonoko: 'dennoko', Telesa: 'telesa', LoopTelesa: 'telesa', BoxTelesa: 'telesa', MarioModokiTelesa: 'telesa', BossTelesa: 'btelesa',
     FishoidA: 'fish', FishoidB: 'fish', FishoidC: 'fish', FishoidD: 'fish', ButterflyA: 'butterfly', ButterflyB: 'butterfly', ButterflyC: 'butterfly',
     NPCBoard: 'boardnpc', NPCKinopio: 'kinopio', NPCKinojii: 'kinojii', NPCPeach: 'peach', Amenbo: 'amenbo', AmenboManager: 'amenbo', HamuKuri: 'hamukuri', Hamukuri: 'hamukuri',
     HaneHamuKuri: 'hanekuri', HaneHamuKuri2: 'hanekuri', DoroHaneKuri: 'hanekuri', KageMario: 'kagemario', Kazekun: 'kazekun', Manta: 'manta', FireWanwan: 'firewanwan', BossWanwan: 'bwanwan',
-    BeeHive: 'beehive', Kugu: 'kug', Aminoko: 'aminoko', GateKeeper: 'gatekeeper', OrangeSeal: 'seal', BossPakkun: 'kbosspakkun', Gorogoro: 'gorogoro' };
+    BeeHive: 'beehive', Kugu: 'kug', Aminoko: 'aminoko', GateKeeper: 'gatekeeper', OrangeSeal: 'seal', BossPakkun: 'bosspakkun', KBossPakkun: 'kbosspakkun', Gorogoro: 'gorogoro' };
 const PREFERRED_FILES: Record<string, string> = { poihana: 'default.bmd', sambohead: 'sambohead.bmd', telesa: 'telesa.bmd', mamegesso: 'default.bmd', rikugesso: 'geso_model1.bmd',
     bgeso: 'bgeso_body.bmd', pakkun: 'pakun.bmd', kinopio: 'kinopio_body.bmd', kinojii: 'kinoji_body.bmd', peach: 'peach_model.bmd', beehive: 'bee_nest.bmd', firewanwan: 'wanwan.bmd',
     bwanwan: 'bwanwan_body.bmd', gatekeeper: 'gene_pakkun_model1.bmd', seal: 'gene_orange_model1.bmd' };

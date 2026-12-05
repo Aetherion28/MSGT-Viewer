@@ -276,7 +276,7 @@ export class KoopaJr extends SpineEnemy {
     }
     calcRootMatrix() {
         const tub = this.mBathtub!;
-        if (tub.unk29A) this.baseTR.set(tub.getKoopaJrMtxInDemo());
+        if (tub.unk29A) { const m = tub.getKoopaJrMtxInDemo(); if (m) this.baseTR.set(m); }
         else {
             this.pos.set(this.mSubmarine!.getJointTrans(TKoopaJr_getJointIndex(0)));
             MsMtxSetXYZRPH(this.baseTR, this.pos.x, this.pos.y, this.pos.z, this.rot.x, this.rot.y, this.rot.z);
@@ -477,7 +477,7 @@ export class KoopaJrSubmarine extends SpineEnemy {
     }
     calcRootMatrix() {
         const tub = this.mKoopaJr!.mBathtub!;
-        if (tub.unk29A) this.baseTR.set(tub.getSubmarineMtxInDemo());
+        if (tub.unk29A) { const m = tub.getSubmarineMtxInDemo(); if (m) this.baseTR.set(m); }
         else {
             const swing = quatEuler('z', this.getSwingAngle()), wave = quatEuler('x', this.getWaveAngle()), dir = quatEuler('y', this.mDirection.unk0);
             const rot = new Quat().mul(dir, swing);

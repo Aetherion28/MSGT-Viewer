@@ -35,6 +35,8 @@ function applyLoopMode(t: number, loopMode: LoopMode) {
 
 function getAnimFrame(anim: AnimationBase, frame: number, loopMode: LoopMode = anim.loopMode): number {
     const lastFrame = anim.duration;
+    if (lastFrame <= 0)
+        return 0;
     const normTime = frame / lastFrame;
     const animFrame = applyLoopMode(normTime, loopMode) * lastFrame;
     return animFrame;

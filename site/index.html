@@ -109,7 +109,6 @@ header .seg button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--trim
 .stage canvas { display: block; width: 100%; height: 100%; touch-action: none; position: relative; }
 .stage canvas.gameLayer { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .stage canvas:not(.gameLayer) { z-index: 1; }
-.stage canvas.debug2d { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .discInfo { color: var(--muted); font-size: 12px; }
 .linkBtn { border: 0; background: none; padding: 0; color: var(--water); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .sgOverlay { position: absolute; inset: 0; pointer-events: none; }
@@ -268,6 +267,10 @@ aside h2 { margin: 0; font-size: 11px; font-weight: 800; text-transform: upperca
 .empty { color: var(--muted); font-size: 13px; line-height: 1.5; }
 .opts { display: grid; gap: 8px; font-size: 13px; }
 .opts label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.trigOpts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; margin: -2px 0 2px 20px; padding: 6px 8px;
+  font-size: 11.5px; color: var(--muted); border-left: 2px solid var(--line); }
+.trigOpts[hidden] { display: none; }
+.trigOpts label { gap: 6px; }
 .help { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
 kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 
@@ -595,7 +598,26 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
       <label title="When the input replay drifts more than a unit from the ghost, Mario follows the ghost's own position and animation until the ghost next stands on the ground, then the inputs take over again from there."><input type="checkbox" id="optSnap" checked> Snap Mario back to the ghost</label>
       <label title="Read the game from an extracted game folder instead of a disc image"><button type="button" id="pickFolder" class="linkBtn">Use an extracted game folder…</button></label>
       <label id="gcAdapterRow" title="Nintendo's GameCube controller adapter (WUP-028, for Wii U / Switch) read directly over USB, as Dolphin does: its four ports show up as controllers. No driver needed (it is read as a HID device); one set up for Dolphin with Zadig works too."><button type="button" id="gcAdapterBtn" class="linkBtn">Connect a GameCube adapter (WUP-028)…</button> <span class="discInfo" id="gcAdapterInfo"></span></label>
-      <label title="Load zones, cutscene and warp triggers, area cylinders and the camera, area, flow, wire, shadow, mirror, sound and draw-distance cubes, and enemies' own trigger zones (the Monty Mole cannon's), as see-through volumes with labels."><input type="checkbox" id="optTriggers"> Show invisible triggers</label>
+      <label title="Load zones, cutscene and warp triggers, hidden-object triggers, damage zones, area cylinders, camera/area/flow/wire/shadow/mirror/sound/draw cubes, BG warp floors, and enemies' own trigger zones as shaded 3D volumes in world space."><input type="checkbox" id="optTriggers"> Show invisible triggers</label>
+      <div class="trigOpts" id="trigOpts" hidden>
+        <label title="Load zones, cutscene triggers, floor swaps, BG warp floors, damage zones, hidden triggers, and area cylinders"><input type="checkbox" id="optTrigZones" checked> Zones &amp; warps</label>
+        <label title="Area, flow, wire, shadow, mirror, and sound cubes"><input type="checkbox" id="optTrigCubes" checked> World cubes</label>
+        <label title="Camera cubes and draw-distance (fast A/B/C) cubes"><input type="checkbox" id="optTrigCamCubes" checked> Cam / draw cubes</label>
+        <label title="Enemy distance spheres (Monty Mole cannon zones)"><input type="checkbox" id="optTrigEnemy" checked> Enemy zones</label>
+        <label title="Draw faint shaded trigger volumes even when buried behind walls or floors"><input type="checkbox" id="optTrigXray" checked> Through walls</label>
+        <label title="Outer wireframe showing exact Mario center/feet reach (+42 radius, -110 bottom Y) for cylinder hit triggers"><input type="checkbox" id="optTrigReach" checked> Mario reach</label>
+        <label title="Show distance-culled text labels over triggers"><input type="checkbox" id="optTrigLabels" checked> Labels</label>
+      </div>
+      <label title="Live 3D shaded attack and damage (hurtbox) cylinders (THitActor) for Mario, NPCs, enemies, bosses, and interactive objects."><input type="checkbox" id="optHitboxes"> Show hitboxes</label>
+      <div class="trigOpts" id="hitboxOpts" hidden>
+        <label title="Attack / contact cylinders (mAttackRadius, mAttackHeight)"><input type="checkbox" id="optHbAtk" checked> Attack</label>
+        <label title="Damage / hurtbox cylinders (mDamageRadius, mDamageHeight)"><input type="checkbox" id="optHbDmg" checked> Damage</label>
+        <label title="Enemies, bosses, boss parts, and projectiles"><input type="checkbox" id="optHbEnemy" checked> Enemies &amp; bosses</label>
+        <label title="Townspeople, animals, birds, and Yoshis"><input type="checkbox" id="optHbNpc" checked> NPCs</label>
+        <label title="Coins, Shines, fruit, barrels, switches, and map objects"><input type="checkbox" id="optHbObj" checked> Objects</label>
+        <label title="Mario's attack and damage cylinders"><input type="checkbox" id="optHbMario" checked> Mario</label>
+        <label title="Draw faint shaded hitboxes even when behind walls or floors"><input type="checkbox" id="optHbXray" checked> Through walls</label>
+      </div>
       <label><input type="checkbox" id="optNames"> Show model names</label>
       <label title="Shines that appear only after an event (red coins, a boss, 100 coins...) are hidden until the ghost triggers them; the 100-coin shine counts the stage's placed gold coins. Red coins that a red switch brings out stay hidden until the ghost presses it. Tick to show every shine and red coin in the level."><input type="checkbox" id="optShines"> Show all shines and red coins</label>
       <label><input type="checkbox" id="optAutoStage" checked> Switch stage with the ghost</label>
@@ -644,7 +666,7 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
   var KEY = 'ghostViewer.opt.';
   var els = document.querySelectorAll('.opts input[id], .opts select[id], #speed');
   els.forEach(function (el) {
-    if (el.disabled || el.type === 'file' || el.type === 'text' || el.type === 'button') return;
+    if ((el.disabled && el.id !== 'optReplayMode') || el.type === 'file' || el.type === 'text' || el.type === 'button') return;
     var v = null; try { v = localStorage.getItem(KEY + el.id); } catch (e) { }
     if (v === null) return;
     if (el.type === 'checkbox') el.checked = v === '1';
@@ -666,14 +688,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1795930991735"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1795930991735"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1795930991735"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1795930991735"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1795930991735"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1795930991735"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1795930991735"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1795930991735"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796457784328"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796457784328"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796457784328"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796457784328"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796457784328"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796457784328"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796457784328"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796457784328"><\/script>');
 </script>
 <script>
 (() => {
@@ -742,9 +764,6 @@ document.write('<script src="' + V2 + 'hud.js?v=1795930991735"><\/script>');
     };
   })();
   const stageEl = $('stage');
-  const debug2d = document.createElement('canvas');
-  debug2d.className = 'debug2d'; debug2d.setAttribute('aria-hidden', 'true');
-  stageEl.append(debug2d);
   // No WebGL at all (hardware acceleration off, a GPU reset, too many 3D tabs): say so in the disc
   // box instead of leaving a page that does nothing, and stop here.
   let renderer;
@@ -772,27 +791,46 @@ document.write('<script src="' + V2 + 'hud.js?v=1795930991735"><\/script>');
   renderer.debug.checkShaderErrors = false;   // (the status read after each link waits for it)
   {
     const render = renderer.render.bind(renderer), hidden = [];
+    const frustum = new THREE.Frustum(), projScreen = new THREE.Matrix4();
     let budget = 2;
     renderer.render = (sc, cam) => {
-      const seen = new Set();
+      const bypass = typeof clip !== 'undefined' && clip && clip.offline;
       let fresh = 0;
-      sc.traverseVisible((o) => {
-        if (!o.material) return;
-        const ms = Array.isArray(o.material) ? o.material : [o.material];
-        let wait = false;
-        for (const m of ms) {
-          if (renderer.properties.get(m).program || seen.has(m)) continue;
-          if (fresh >= budget) { wait = true; break; }
-          seen.add(m); fresh++;
+      if (!bypass) {
+        const seen = new Set();
+        const hasCam = !!(cam && cam.projectionMatrix && cam.matrixWorldInverse);
+        if (hasCam) {
+          cam.updateMatrixWorld();
+          projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+          frustum.setFromProjectionMatrix(projScreen);
         }
-        if (wait) { o.visible = false; hidden.push(o); }
-      });
-      renderer.shadersPending = fresh + hidden.length;
-      const t = performance.now();
-      render(sc, cam);
-      if (fresh) { const ms = performance.now() - t; budget = ms < 8 ? Math.min(budget * 2, 64) : Math.max(1, budget >> 1); }
-      for (const o of hidden) o.visible = true;
-      hidden.length = 0;
+        sc.traverseVisible((o) => {
+          if (!o.material || o.isSprite) return;
+          // Off-screen meshes are frustum-culled inside Three.js render() so their .program stays
+          // undefined; skip them here so they never starve visible overlays (e.g. invisible triggers).
+          if (hasCam && o.frustumCulled !== false && o.geometry) {
+            if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+            if (!frustum.intersectsObject(o)) return;
+          }
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          let wait = false;
+          for (const m of ms) {
+            if (!m || (m.userData && m.userData.noBudget) || renderer.properties.get(m).program || seen.has(m)) continue;
+            if (fresh >= budget) { wait = true; break; }
+            seen.add(m); fresh++;
+          }
+          if (wait) { o.visible = false; hidden.push(o); }
+        });
+      }
+      if (sc === scene) renderer.shadersPending = fresh + hidden.length;
+      const t0 = performance.now();
+      try {
+        render(sc, cam);
+      } finally {
+        for (const o of hidden) o.visible = true;
+        hidden.length = 0;
+      }
+      if (fresh) { const ms = performance.now() - t0; budget = ms < 8 ? Math.min(budget * 2, 64) : Math.max(1, budget >> 1); }
     };
   }
   stageEl.prepend(renderer.domElement);
@@ -4469,7 +4507,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1795930991735"><\/script>');
   function loadGessoJpa() {
     if (bgJpaP || typeof JPA_RES === 'undefined') return;
     // (from the stage archive he's in: bgeso/jpa)
-    bgJpaP = (v1data ? v1data.gessoJpa(currentMap) : Promise.resolve({})).then((r) => { Object.assign(JPA_RES, r); update(); }).catch((e) => console.warn('[v1data] Gooper Blooper particles', e));
+    bgJpaP = (v1data ? v1data.gessoJpa(currentMap) : Promise.resolve({})).then((r) => { Object.assign(JPA_RES, r); update(); }).catch((e) => { bgJpaP = null; console.warn('[v1data] Gooper Blooper particles', e); });
   }
   const BG_HOLD = [
     { res: 'bg_namida', bit: 1, at: 7 }, { res: 'bg_namida', bit: 1, at: 4 },   // emitAndBindToMtxPtr(namida, eye joints, 1)
@@ -5704,7 +5742,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1795930991735"><\/script>');
     loadMap(m.id, key);
   }
 
-  function setWireframe(on) { mapMaterials.forEach((m) => { m.wireframe = on; }); }
+  function setWireframe(on) { mapMaterials.forEach((m) => { m.wireframe = !!(on && m.colorWrite !== false); }); }
 
   function updateMapNotice() {
     const entry = maps.find((m) => m.id === currentMap);
@@ -7574,17 +7612,85 @@ void main() {
   // from its base up, turned x then y then z).
   const TRIG_STYLE = {
     stage: [0xff3b3b, 'Load zone'], stageHipDrop: [0xff8a3b, 'Load zone (ground pound)'], demo: [0xff4fd8, 'Cutscene trigger'],
-    warp: [0xa66bff, 'Warp'], areaCyl: [0x9aa3ad, 'Area cylinder'], camera: [0x3b8bff, 'Camera cube'], area: [0x33d6e0, 'Area cube'],
+    warp: [0xa66bff, 'Floor swap'], bgWarp: [0xc45bff, 'BG warp floor'], bgMap: [0x9e7bff, 'BG map-change floor'],
+    damage: [0xff2457, 'Damage zone'], hide: [0xffe14d, 'Hidden (head hit)'],
+    waterHide: [0x47c8ff, 'Hidden (spray)'], fruitHide: [0x9be53d, 'Hidden (fruit)'], hipDropHide: [0xffad42, 'Hidden (ground pound)'],
+    waterRecover: [0x26a8ff, 'Water refill'], eventPoint: [0x38e4c8, 'Event spray point'],
+    areaCyl: [0x9aa3ad, 'Area cylinder'], camera: [0x3b8bff, 'Camera cube'], area: [0x33d6e0, 'Area cube'],
     stream: [0x2fd18b, 'Flow cube'], wire: [0xffd23b, 'Wire cube'], shadow: [0x6b6b80, 'Shadow cube'], mirror: [0xf2f2f2, 'Mirror cube'],
-    sound: [0x7bdc4b, 'Sound cube'], fastA: [0xb07a4b, 'Draw cube A'], fastB: [0xb07a4b, 'Draw cube B'], fastC: [0xb07a4b, 'Draw cube C'], cube: [0xcccccc, 'Cube'],
+    sound: [0x7bdc4b, 'Sound cube'], soundFx: [0x54c77b, 'Sound FX cube'],
+    fastA: [0xb07a4b, 'Draw cube A'], fastB: [0xb07a4b, 'Draw cube B'], fastC: [0xb07a4b, 'Draw cube C'], cube: [0xcccccc, 'Cube'],
   };
-  const CYL_KINDS = new Set(['stage', 'stageHipDrop', 'demo', 'warp', 'areaCyl']);
+  const CYL_KINDS = new Set(['stage', 'stageHipDrop', 'demo', 'warp', 'damage', 'hide', 'waterHide', 'fruitHide', 'hipDropHide', 'waterRecover', 'eventPoint', 'areaCyl']);
+  // Player-touched THitActor cylinders checked against Mario's damage cylinder (r = 42, h = 110; ObjHitCheck.cpp:10-26).
+  const REACH_KINDS = new Set(['stage', 'stageHipDrop', 'demo', 'warp', 'damage', 'hide', 'hipDropHide', 'waterRecover']);
+  const CAM_CUBE_KINDS = new Set(['camera', 'fastA', 'fastB', 'fastC']);
+  const WORLD_CUBE_KINDS = new Set(['area', 'stream', 'wire', 'shadow', 'mirror', 'sound', 'soundFx', 'cube']);
   // Enemies' own distance checks (kind 'enemy', a sphere of radius a round the enemy; info names
   // the zone, tools/build_triggers.py ENEMY_ZONES).
   const ENEMY_ZONE_COLOR = { bomb: 0xff5a1f, bomb2: 0xffb21f, hide: 0x8fd14f, unhide: 0x4fc3d1 };
-  function areaName(a) {
-    const r = ROUTE_NAMES[`${a}:0`];
-    return r ? r.label : WORLD_NAMES[a] || `area ${a}`;
+  const TRIG_MAT_CACHE = new Map();
+  function trigMats(col, flat) {
+    const key = `${col}|${flat ? 1 : 0}`;
+    let e = TRIG_MAT_CACHE.get(key);
+    if (e) return e;
+    const tag = { shared: true, noBudget: true };
+    e = {
+      xray: new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.35, flatShading: flat, transparent: true, opacity: 0.12, depthTest: true, depthFunc: THREE.GreaterDepth, depthWrite: false, side: THREE.FrontSide, fog: false }),
+      back: new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.30, flatShading: flat, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.BackSide, fog: false }),
+      front: new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.22, flatShading: flat, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.FrontSide, fog: false }),
+      edge: new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.92, depthWrite: false, fog: false }),
+      xrayEdge: new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.30, depthTest: true, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false }),
+      reach: new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.55, depthWrite: false, fog: false }),
+      floor: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+      floorXray: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.14, depthTest: true, depthFunc: THREE.GreaterDepth, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+    };
+    Object.values(e).forEach((m) => { m.userData = { ...tag }; });
+    TRIG_MAT_CACHE.set(key, e);
+    return e;
+  }
+  function cylinderWireGeo(r, h, segs = 28) {
+    const pts = [];
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+      const x0 = Math.cos(a0) * r, z0 = Math.sin(a0) * r, x1 = Math.cos(a1) * r, z1 = Math.sin(a1) * r;
+      pts.push(x0, 0, z0, x1, 0, z1, x0, h, z0, x1, h, z1);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2, cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      pts.push(cx, 0, cz, cx, h, cz);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    return g;
+  }
+  function sphereRingsGeo(r, segs = 48) {
+    const pts = [];
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+      const c0 = Math.cos(a0) * r, s0 = Math.sin(a0) * r, c1 = Math.cos(a1) * r, s1 = Math.sin(a1) * r;
+      pts.push(c0, 0, s0, c1, 0, s1);   // XZ equator
+      pts.push(c0, s0, 0, c1, s1, 0);   // XY meridian
+      pts.push(0, c0, s0, 0, c1, s1);   // YZ meridian
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    return g;
+  }
+  function trigCategory(kind) {
+    if (kind === 'enemy') return 'enemy';
+    if (CAM_CUBE_KINDS.has(kind)) return 'camCube';
+    if (WORLD_CUBE_KINDS.has(kind)) return 'worldCube';
+    return 'zone';
+  }
+  function areaName(v) {
+    // TMarDirector::setNextStage (mapevent.ts:1061-1068): values >= 0x100 pack area = (v >> 8) - 1, episode = v & 0xFF.
+    const a = v >= 0x100 ? ((v >> 8) - 1) & 0xff : v;
+    const ep = v >= 0x100 ? v & 0xff : 0;
+    const r = ROUTE_NAMES[`${a}:${ep}`] || ROUTE_NAMES[`${a}:0`];
+    if (r) return r.label;
+    const w = WORLD_NAMES[a] || AREA_TITLES[a];
+    return w ? (v >= 0x100 ? `${w} ${ep + 1}` : w) : `area ${a}${v >= 0x100 ? ':' + ep : ''}`;
   }
   // A text label that keeps its size on screen.
   function labelSprite(text, color = '#ffffff') {
@@ -7597,9 +7703,9 @@ void main() {
     x.fillStyle = color; x.textBaseline = 'middle'; x.fillText(text, 8, c.height / 2 + 1);
     const tx = new THREE.CanvasTexture(c); tx.minFilter = THREE.LinearFilter;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true, fog: false }));
-    // With size attenuation disabled, sprite scale is in screen pixels, not normalized viewport
-    // units. The old 0.03 height made labels effectively invisible on current Three.js.
-    sp.scale.set(c.width, c.height, 1);
+    sp.material.userData = { noBudget: true };
+    const h = 0.03;
+    sp.scale.set(h * c.width / c.height, h, 1);
     sp.center.set(0.5, 0);
     sp.renderOrder = 999;
     return sp;
@@ -7607,43 +7713,274 @@ void main() {
   let trigGroup = null, nameGroup = null;
   function clearGroup(gr) {
     if (!gr) return;
-    gr.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    const geos = new Set();
+    gr.traverse((o) => {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.material) {
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ms) {
+          if (m.userData && m.userData.shared) continue;
+          if (m.map) m.map.dispose();
+          m.dispose();
+        }
+      }
+    });
+    geos.forEach((g) => g.dispose());
     scene.remove(gr);
+  }
+  function buildBgWarpTriggers(gr, col) {
+    if (!col || !col.types) return;
+    const v = col.v, t = col.t, ty = col.types, nt = ty.length;
+    const buckets = { bgWarp: [], bgMap: [] };
+    for (let k = 0; k < nt; k++) {
+      const base = ty[k] & 0x0fff;
+      if (base < 0x200 || base > 0x203) continue;
+      const a = t[k * 3] * 3, b = t[k * 3 + 1] * 3, c = t[k * 3 + 2] * 3;
+      const e1x = v[b] - v[a], e1y = v[b + 1] - v[a + 1], e1z = v[b + 2] - v[a + 2];
+      const e2x = v[c] - v[a], e2y = v[c + 1] - v[a + 1], e2z = v[c + 2] - v[a + 2];
+      const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      if (Math.abs(ny) / l <= 0.2) continue;
+      const dst = base <= 0x201 ? buckets.bgWarp : buckets.bgMap;
+      dst.push(v[a], v[a + 1] + 2, v[a + 2], v[b], v[b + 1] + 2, v[b + 2], v[c], v[c + 1] + 2, v[c + 2]);
+    }
+    for (const [kind, pos] of Object.entries(buckets)) {
+      if (!pos.length) continue;
+      const [hex, name] = TRIG_STYLE[kind];
+      const mats = trigMats(hex, true);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const g = new THREE.Group();
+      const fill = new THREE.Mesh(geo, mats.floor); fill.renderOrder = 21;
+      const xray = new THREE.Mesh(geo, mats.floorXray); xray.renderOrder = 19;
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 1), mats.edge); edge.renderOrder = 22;
+      g.add(xray, fill, edge);
+      g.userData = { cat: 'zone', kind, xray: [xray], reach: null, label: null, name };
+      gr.add(g);
+    }
   }
   function updateTriggers() {
     const on = $('optTriggers').checked;
-    // (rebuilt when the list changes too: a stage's key is set before its file has loaded)
-    if (trigGroup && (!on || trigGroup.userData.key !== objectsKey || trigGroup.userData.list !== objTrig)) { clearGroup(trigGroup); trigGroup = null; }
-    if (!on || trigGroup || !objectsKey) return;
-    trigGroup = new THREE.Group();
-    trigGroup.userData.key = objectsKey;
-    trigGroup.userData.list = objTrig;
-    const D = Math.PI / 180;
-    objTrig.forEach(([kind, label, x, y, z, rx, ry, rz, a, b, c, info]) => {
-      let [col, name] = TRIG_STYLE[kind] || TRIG_STYLE.cube;
-      const g = new THREE.Group();
-      g.position.set(x, y, z);
-      let geo;
-      const enemy = kind === 'enemy';
-      if (enemy) { col = ENEMY_ZONE_COLOR[info] || 0xff5a1f; geo = new THREE.SphereGeometry(a, 32, 16); }
-      else if (CYL_KINDS.has(kind)) geo = new THREE.CylinderGeometry(a, a, b, 20, 1, true);
-      else { geo = new THREE.BoxGeometry(a, b, c); g.rotation.set(rx * D, ry * D, rz * D, 'ZYX'); }
-      geo.translate(0, b / 2, 0);
-      const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 1), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false }));
-      fill.renderOrder = 900; edges.renderOrder = 901;
-      g.add(fill, edges);
-      let text = enemy ? `${label} (${Math.round(a)})` : name;
-      if (kind === 'stage' || kind === 'stageHipDrop') text += ' → ' + areaName(info);
-      else if (kind === 'warp' && Array.isArray(info)) text += ` ${info[0]} → ${info[1]}`;
-      const sp = labelSprite(text, '#' + col.toString(16).padStart(6, '0'));
-      sp.position.set(0, enemy ? a : b, 0);
-      g.add(sp);
-      g.userData.label = sp;
-      trigGroup.add(g);
+    const panel = $('trigOpts');
+    if (panel) setHidden(panel, !on);
+    const col = activeCol();
+    // (rebuilt when the list or collision changes too: a stage's key is set before its files have loaded)
+    if (trigGroup && (!on || trigGroup.userData.key !== objectsKey || trigGroup.userData.list !== objTrig || trigGroup.userData.col !== col)) {
+      clearGroup(trigGroup); trigGroup = null;
+    }
+    if (!on || !objectsKey) return;
+    if (!trigGroup) {
+      trigGroup = new THREE.Group();
+      trigGroup.userData.key = objectsKey;
+      trigGroup.userData.list = objTrig;
+      trigGroup.userData.col = col;
+      const D = Math.PI / 180;
+      objTrig.forEach(([kind, label, x, y, z, rx, ry, rz, a, b, c, info]) => {
+        if (!(a > 0) || (!CYL_KINDS.has(kind) && kind !== 'enemy' && (!(b > 0) || !(c > 0))) || (CYL_KINDS.has(kind) && !(b > 0))) return;
+        let [colHex, name] = TRIG_STYLE[kind] || TRIG_STYLE.cube;
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        const enemy = kind === 'enemy', isCyl = CYL_KINDS.has(kind);
+        let geo, edgeGeo, flat = false;
+        if (enemy) {
+          colHex = ENEMY_ZONE_COLOR[info] || 0xff5a1f;
+          geo = new THREE.SphereGeometry(a, 28, 16);
+          edgeGeo = sphereRingsGeo(a, 48);
+        } else if (isCyl) {
+          geo = new THREE.CylinderGeometry(a, a, b, 28, 1);
+          geo.translate(0, b / 2, 0);
+          edgeGeo = cylinderWireGeo(a, b, 28);
+        } else {
+          flat = true;
+          geo = new THREE.BoxGeometry(a, b, c);
+          geo.translate(0, b / 2, 0);
+          g.rotation.set(rx * D, ry * D, rz * D, 'ZYX');
+          edgeGeo = new THREE.EdgesGeometry(geo, 1);
+        }
+        const mats = trigMats(colHex, flat);
+        const xrayFill = new THREE.Mesh(geo, mats.xray); xrayFill.renderOrder = 19;
+        const backFill = new THREE.Mesh(geo, mats.back); backFill.renderOrder = 20;
+        const frontFill = new THREE.Mesh(geo, mats.front); frontFill.renderOrder = 21;
+        const edges = new THREE.LineSegments(edgeGeo, mats.edge); edges.renderOrder = 22;
+        const xrayEdges = new THREE.LineSegments(edgeGeo, mats.xrayEdge); xrayEdges.renderOrder = 19;
+        g.add(xrayFill, xrayEdges, backFill, frontFill, edges);
+        let reachLine = null;
+        if (REACH_KINDS.has(kind)) {
+          // Exact Mario-feet/center Minkowski cylinder (ObjHitCheck.cpp:10-26: r + 42, y - 110 .. y + h).
+          const rg = cylinderWireGeo(a + MARIO_HIT_RADIUS, b + MARIO_HIT_HEIGHT, 28);
+          rg.translate(0, -MARIO_HIT_HEIGHT, 0);
+          reachLine = new THREE.LineSegments(rg, mats.reach);
+          reachLine.renderOrder = 23;
+          g.add(reachLine);
+        }
+        let text = enemy ? `${label} (r=${Math.round(a)})` : name;
+        if (kind === 'stage' || kind === 'stageHipDrop') {
+          text += ' → ' + areaName(info);
+          if (label === 'ChangeStageMerrygoround') text += ' [Yoshi]';
+        } else if (kind === 'demo') text += ` #${info}`;
+        else if (kind === 'warp' && Array.isArray(info)) text += ` ↑${info[0]} ↓${info[1]}`;
+        else if (kind === 'damage' && info) text += ` (${info})`;
+        if (isCyl) text += ` [r${Math.round(a)} h${Math.round(b)}]`;
+        else if (!enemy) text += ` [${Math.round(a)}×${Math.round(b)}×${Math.round(c)}]`;
+        const sp = labelSprite(text, '#' + colHex.toString(16).padStart(6, '0'));
+        sp.position.set(0, enemy ? a : b, 0);
+        g.add(sp);
+        g.userData = { cat: trigCategory(kind), kind, srcLabel: label, xray: [xrayFill, xrayEdges], reach: reachLine, label: sp, radius: enemy ? a : isCyl ? Math.max(a, b * 0.5) : Math.hypot(a, b, c) * 0.5 };
+        trigGroup.add(g);
+      });
+      buildBgWarpTriggers(trigGroup, col);
+      scene.add(trigGroup);
+    }
+    const showZone = !$('optTrigZones') || $('optTrigZones').checked;
+    const showWorld = !$('optTrigCubes') || $('optTrigCubes').checked;
+    const showCam = !$('optTrigCamCubes') || $('optTrigCamCubes').checked;
+    const showEnemy = !$('optTrigEnemy') || $('optTrigEnemy').checked;
+    const showXray = !$('optTrigXray') || $('optTrigXray').checked;
+    const showReach = !$('optTrigReach') || $('optTrigReach').checked;
+    const showLabels = !$('optTrigLabels') || $('optTrigLabels').checked;
+    const simSt = gameLayer && gameLive && gameLayer.sim ? gameLayer.sim.stage : null;
+    let merryPos = null;
+    if (simSt) {
+      let mc = simSt.objects ? simSt.objects.find((o) => o && o.individualName === 'ChangeStageMerrygoround') : null;
+      if (!mc && simSt.world) {
+        const mgr = simSt.world.search('地形オブジェマネージャー');
+        if (mgr && mgr.objs) mc = mgr.objs.find((o) => o && o.individualName === 'ChangeStageMerrygoround');
+      }
+      if (mc && mc.pos) merryPos = mc.pos;
+    }
+    const cp = camera.position;
+    trigGroup.children.forEach((g) => {
+      const u = g.userData;
+      const cat = u.cat;
+      const vis = cat === 'zone' ? showZone : cat === 'worldCube' ? showWorld : cat === 'camCube' ? showCam : showEnemy;
+      g.visible = vis;
+      if (!vis) return;
+      if (merryPos && u.srcLabel === 'ChangeStageMerrygoround') g.position.set(merryPos.x, merryPos.y, merryPos.z);
+      if (u.xray) for (let i = 0; i < u.xray.length; i++) u.xray[i].visible = showXray;
+      if (u.reach) u.reach.visible = showReach;
+      if (u.label) {
+        const dx = g.position.x - cp.x, dy = (g.position.y + u.label.position.y) - cp.y, dz = g.position.z - cp.z;
+        const maxD = 8000 + (u.radius || 0);
+        u.label.visible = showLabels && (dx * dx + dy * dy + dz * dz < maxD * maxD);
+      }
     });
-    trigGroup.traverse((o) => o.layers.set(2));
-    scene.add(trigGroup);
+  }
+  // 3D shaded actor hitboxes (THitActor attack / damage cylinders): zero-alloc unit-cylinder pool
+  // reusing trigMats() so they match the shaded trigger look.
+  // [damageColor, attackColor] per category: 0=mario, 1=enemy/boss, 2=npc/animal, 3=object/item
+  const HB_COLORS = [[0x39ff88, 0x00e676], [0xff9b2e, 0xff3d2e], [0xffe875, 0xffc400], [0x6c8cff, 0x29c7ff]];
+  const HB_NPC_RE = /Npc|Monte|Mare|Peach|Yoshi|Bird|Butterfly|Mew|Kinopio|Sunflower|Puku/i;
+  const HB_ENEMY_RE = /Boss|Pakkun|Kuri|Telesa|Wanwan|Koopa|Gesso|Hanachan|Killer|Bomb|Hana|GateKeeper|Namekuri|Hamukuri|Chuu|Hinokuri|Amenbo|Poihana|Tobi|Kaze|Manta|Eel|WireTrap|Tama|Cannon|Bathtub|Sambo|Kameck|Geso|Electro|Kazekun|Popo/i;
+  let hitboxGroup = null, hbUnitGeo = null, hbUnitWire = null;
+  const hbPool = [];
+  function ensureHitboxSlot(idx) {
+    if (idx < hbPool.length) return hbPool[idx];
+    if (!hbUnitGeo) {
+      hbUnitGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1);
+      hbUnitGeo.translate(0, 0.5, 0);
+      hbUnitWire = cylinderWireGeo(1, 1, 24);
+    }
+    const mats = trigMats(HB_COLORS[3][0], false);
+    const g = new THREE.Group();
+    const xrayFill = new THREE.Mesh(hbUnitGeo, mats.xray); xrayFill.renderOrder = 19;
+    const xrayEdge = new THREE.LineSegments(hbUnitWire, mats.xrayEdge); xrayEdge.renderOrder = 19;
+    const backFill = new THREE.Mesh(hbUnitGeo, mats.back); backFill.renderOrder = 20;
+    const frontFill = new THREE.Mesh(hbUnitGeo, mats.front); frontFill.renderOrder = 21;
+    const edge = new THREE.LineSegments(hbUnitWire, mats.edge); edge.renderOrder = 22;
+    g.add(xrayFill, xrayEdge, backFill, frontFill, edge);
+    const slot = { g, xrayFill, xrayEdge, backFill, frontFill, edge, hex: HB_COLORS[3][0] };
+    hbPool.push(slot);
+    hitboxGroup.add(g);
+    return slot;
+  }
+  function updateHitboxes(forceHide = false) {
+    const el = $('optHitboxes');
+    const on = !!(el && el.checked) && !forceHide;
+    const panel = $('hitboxOpts');
+    if (panel) setHidden(panel, !(el && el.checked));
+    if (!on) {
+      if (hitboxGroup) hitboxGroup.visible = false;
+      return;
+    }
+    if (!hitboxGroup) {
+      hitboxGroup = new THREE.Group();
+      scene.add(hitboxGroup);
+    }
+    if (hitboxGroup.parent !== scene) scene.add(hitboxGroup);
+    const showAtk = !$('optHbAtk') || $('optHbAtk').checked;
+    const showDmg = !$('optHbDmg') || $('optHbDmg').checked;
+    const showCat = [
+      !$('optHbMario') || $('optHbMario').checked,
+      !$('optHbEnemy') || $('optHbEnemy').checked,
+      !$('optHbNpc') || $('optHbNpc').checked,
+      !$('optHbObj') || $('optHbObj').checked,
+    ];
+    const showXray = !$('optHbXray') || $('optHbXray').checked;
+    let used = 0;
+    const place = (x, y, z, r, h, cat, isAtk) => {
+      if (!(r > 0) || !(h > 0)) return;
+      const hex = (HB_COLORS[cat] || HB_COLORS[3])[isAtk ? 1 : 0];
+      const s = ensureHitboxSlot(used++);
+      if (s.hex !== hex) {
+        const mats = trigMats(hex, false);
+        s.xrayFill.material = mats.xray;
+        s.xrayEdge.material = mats.xrayEdge;
+        s.backFill.material = mats.back;
+        s.frontFill.material = mats.front;
+        s.edge.material = mats.edge;
+        s.hex = hex;
+      }
+      s.g.position.set(x, y, z);
+      s.g.scale.set(r, h, r);
+      s.xrayFill.visible = showXray;
+      s.xrayEdge.visible = showXray;
+      s.g.visible = true;
+    };
+    const live = gameLayer && gameLive && gameLayer.hitboxes ? gameLayer.hitboxes() : null;
+    if (live) {
+      for (let i = 0; i < live.length; i += 7) {
+        const x = live[i], y = live[i + 1], z = live[i + 2];
+        let r = live[i + 3], h = live[i + 4];
+        const cat = live[i + 5], isAtk = live[i + 6];
+        if (!showCat[cat]) continue;
+        if (isAtk ? !showAtk : !showDmg) continue;
+        // Avoid Z-fighting when an actor's attack and damage cylinders are identical and both are shown.
+        if (isAtk && showDmg && i >= 7 && live[i - 1] === 0 && live[i - 2] === cat
+            && live[i - 7] === x && live[i - 6] === y && live[i - 5] === z
+            && Math.abs(live[i - 4] - r) < 0.05 && Math.abs(live[i - 3] - h) < 0.05) {
+          r *= 1.006; h *= 1.002;
+        }
+        place(x, y, z, r, h, cat, isAtk);
+      }
+    } else {
+      // Fallback when no live simulation is running: visible ghosts + placed objects with TMapObjHitInfo.
+      if (showCat[0] && (showDmg || showAtk)) {
+        const addMario = (p) => {
+          if (showDmg) place(p.x, p.y, p.z, MARIO_HIT_RADIUS, MARIO_HIT_HEIGHT, 0, 0);
+          if (showAtk && !showDmg) place(p.x, p.y, p.z, MARIO_HIT_RADIUS, MARIO_HIT_HEIGHT, 0, 1);
+        };
+        ghosts.forEach((g) => { if (g.visible && g.marker && g.marker.visible && g.marker.parent) addMario(g.marker.position); });
+        if (sleepMario && sleepMario.visible) addMario(sleepMario.position);
+      }
+      if ((!objectsGroup || objectsGroup.visible) && (showDmg || showAtk)) {
+        const isAtk = showAtk && !showDmg ? 1 : 0;
+        for (let i = 0; i < objList.length; i++) {
+          const it = objList[i], node = objNodes[i];
+          if (!it || !node || !node.visible) continue;
+          const hr = it[13], hh = it[14];
+          if (!(hr > 0) || !(hh > 0)) continue;
+          const ty = String(it[1] || '');
+          const cat = HB_NPC_RE.test(ty) ? 2 : HB_ENEMY_RE.test(ty) ? 1 : 3;
+          if (!showCat[cat]) continue;
+          const sx = Math.abs(node.scale ? node.scale.x : (it[9] || 1));
+          const sy = Math.abs(node.scale ? node.scale.y : (it[10] || 1));
+          const sz = Math.abs(node.scale ? node.scale.z : (it[11] || 1));
+          place(node.position.x, node.position.y, node.position.z, hr * Math.max(sx, sz), hh * sy, cat, isAtk);
+        }
+      }
+    }
+    for (let i = used; i < hbPool.length; i++) hbPool[i].g.visible = false;
+    hitboxGroup.visible = used > 0;
   }
   // Model names over every placed object (its model key, else its class).
   function updateNames() {
@@ -7660,7 +7997,6 @@ void main() {
         sp.userData.node = n;
         nameGroup.add(sp);
       });
-      nameGroup.traverse((o) => o.layers.set(2));
       scene.add(nameGroup);
     }
     // Follow the objects (some move) and keep to those near the camera so it stays readable.
@@ -7991,13 +8327,15 @@ void main() {
   // The static objects' particles (TMapStaticObj::perform emits its particle every frame at its
   // position: Corona Mountain's smoke, Bianco's boss light): one held emitter each, from the stage
   // archive's file (v1data.sceneJpa), at the object's global scale.
-  let stFx = { key: '', runs: [] };
+  const stFxMap = new Map();
   function staticFx() {
     const r = gameLayer && gameLayer.renderer, P = r && r.staticParticles;
     if (!P || !P.length || !v1data || !gameLayer.scene) return [];
-    if (stFx.key !== gameLayer.scene) {
+    let stFx = stFxMap.get(gameLayer.scene);
+    if (!stFx) {
       stFx = { key: gameLayer.scene, runs: [] };
-      v1data.sceneJpa(stFx.key, [...new Set(P.map((p) => p.file))]).then((res) => { Object.assign(JPA_RES, res); }).catch((e) => console.warn('[fx] static particles', e));
+      stFxMap.set(gameLayer.scene, stFx);
+      v1data.sceneJpa(stFx.key, [...new Set(P.map((p) => p.file))]).then((res) => { Object.assign(JPA_RES, res); }).catch((e) => { stFxMap.delete(stFx.key); console.warn('[fx] static particles', e); });
       return [];
     }
     const f0 = Math.floor(performance.now() * 30 / 1000), all = [];
@@ -8016,9 +8354,11 @@ void main() {
     if (typeof JPA === 'undefined' || typeof JPA_RES === 'undefined') return;
     const list = staticFx();
     fxOwners().forEach((g) => { if (g.visible && g.jpa && g.jpa.length) list.push(...g.jpa); });
-    objNodes.forEach((o) => { if (o.visible && o.userData.bwJpa && o.userData.bwJpa.length) list.push(...o.userData.bwJpa); });
-    objNodes.forEach((o) => { if (o.userData.bg && o.userData.bgJpa && o.userData.bgJpa.length) list.push(...o.userData.bgJpa); });
-    objNodes.forEach((o) => { if (o.visible && o.userData.sfxList && o.userData.sfxList.length) list.push(...o.userData.sfxList); });
+    if (!objectsGroup || objectsGroup.visible) {
+      objNodes.forEach((o) => { if (o.visible && !o.userData.simHidden && o.userData.bwJpa && o.userData.bwJpa.length) list.push(...o.userData.bwJpa); });
+      objNodes.forEach((o) => { if (o.userData.bg && !o.userData.simHidden && o.userData.bgJpa && o.userData.bgJpa.length) list.push(...o.userData.bgJpa); });
+      objNodes.forEach((o) => { if (o.visible && !o.userData.simHidden && o.userData.sfxList && o.userData.sfxList.length) list.push(...o.userData.sfxList); });
+    }
     if (!list.length && !jpaBatches) return;
     ensureJpaBatches();
     camera.updateMatrixWorld();
@@ -8731,7 +9071,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1795930991735';
+  const BUILD_STAMP = '1796457784328';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {
@@ -8799,67 +9139,6 @@ void main() {
     depthDrawn = true;
     const _t = performance.now(); renderer.render(scene, camera); perfAcc.three += performance.now() - _t;
   }
-  function drawDiagnostics() {
-    if (!(($('optNames').checked && nameGroup) || ($('optTriggers').checked && trigGroup))) return;
-    const old = camera.layers.mask;
-    renderer.autoClear = false;
-    renderer.clearDepth();
-    camera.layers.set(2);
-    renderer.render(scene, camera);
-    camera.layers.mask = old;
-    renderer.autoClear = true;
-  }
-  const _dbgP = new THREE.Vector3(), _dbgQ = new THREE.Vector3();
-  function drawDebug2D() {
-    const w = stageEl.clientWidth, h = stageEl.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
-    if (debug2d.width !== Math.round(w * dpr) || debug2d.height !== Math.round(h * dpr)) {
-      debug2d.width = Math.round(w * dpr); debug2d.height = Math.round(h * dpr);
-    }
-    const x = debug2d.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    if (!w || !h) return;
-    const project = (p) => { _dbgP.set(p[0], p[1], p[2]).project(camera); return _dbgP.z < -1 || _dbgP.z > 1 ? null : [(1 + _dbgP.x) * w / 2, (1 - _dbgP.y) * h / 2]; };
-    const label = (text, p, color = '#ffe9a8') => {
-      const q = project(p); if (!q) return;
-      x.font = '600 13px system-ui, sans-serif'; const tw = x.measureText(text).width;
-      x.fillStyle = 'rgba(10,14,20,.78)'; x.fillRect(q[0] - tw / 2 - 5, q[1] - 18, tw + 10, 18);
-      x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'bottom'; x.fillText(text, q[0], q[1] - 2);
-    };
-    if ($('optNames').checked) objNodes.forEach((n, i) => {
-      if (!n.visible || !objList[i]) return; n.updateMatrixWorld(); const e = n.matrixWorld.elements;
-      label(objList[i][2] || objList[i][1], [e[12], e[13] + 120 * Math.max(.5, n.scale.y), e[14]]);
-    });
-    if ($('optTriggers').checked) objTrig.forEach(([kind, raw, px, py, pz, rx, ry, rz, a, b, c, info]) => {
-      const style = TRIG_STYLE[kind] || TRIG_STYLE.cube, col = '#' + style[0].toString(16).padStart(6, '0');
-      const cy = py + b / 2, D = Math.PI / 180, rot = new THREE.Euler(rx * D, ry * D, rz * D, 'ZYX');
-      const world = (v) => { _dbgQ.set(v[0], v[1], v[2]).applyEuler(rot); return [px + _dbgQ.x, cy + _dbgQ.y, pz + _dbgQ.z]; };
-      const line = (u, v) => { const p = project(u), q = project(v); if (!p || !q) return; x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); };
-      x.strokeStyle = col; x.lineWidth = 2; x.beginPath();
-      if (kind === 'enemy') {
-        // Three great circles show the spherical distance check in perspective.
-        for (let axis = 0; axis < 3; axis++) for (let i = 0; i < 24; i++) {
-          const A = i * Math.PI * 2 / 24, B = (i + 1) * Math.PI * 2 / 24;
-          const ring = (t) => axis === 0 ? [0, Math.cos(t) * a, Math.sin(t) * a] : axis === 1 ? [Math.cos(t) * a, 0, Math.sin(t) * a] : [Math.cos(t) * a, Math.sin(t) * a, 0];
-          line(world(ring(A)), world(ring(B)));
-        }
-      } else if (CYL_KINDS.has(kind)) {
-        // Top and bottom rings plus four uprights: the actual trigger cylinder.
-        for (let i = 0; i < 24; i++) {
-          const A = i * Math.PI * 2 / 24, B = (i + 1) * Math.PI * 2 / 24;
-          line(world([Math.cos(A) * a, -b / 2, Math.sin(A) * a]), world([Math.cos(B) * a, -b / 2, Math.sin(B) * a]));
-          line(world([Math.cos(A) * a, b / 2, Math.sin(A) * a]), world([Math.cos(B) * a, b / 2, Math.sin(B) * a]));
-        }
-        for (let i = 0; i < 4; i++) { const A = i * Math.PI / 2; line(world([Math.cos(A) * a, -b / 2, Math.sin(A) * a]), world([Math.cos(A) * a, b / 2, Math.sin(A) * a])); }
-      } else {
-        // Eight rotated corners and the twelve true box edges.
-        const V = [], E = [];
-        for (let iy = 0; iy < 2; iy++) for (let iz = 0; iz < 2; iz++) for (let ix = 0; ix < 2; ix++) V.push(world([(ix - .5) * a, (iy - .5) * b, (iz - .5) * c]));
-        for (let i = 0; i < 8; i++) for (const bit of [1, 2, 4]) if (!(i & bit)) E.push([i, i | bit]);
-        E.forEach(([i, j]) => line(V[i], V[j]));
-      }
-      x.stroke();
-      label(raw || style[1], [px, py + b, pz], col);
-    });
-  }
   // whether anything visible in the scene draws colour (the depth-only stage, objects and Mario don't)
   function sceneHasColour() {
     let any = false;
@@ -8878,7 +9157,9 @@ void main() {
       lights: R ? R.lights : 0, prepare: R ? R.prepare : 0, submit: R ? R.execute : 0 };
   }
   function adaptResolution() {
-    const ch = renderer.domElement.clientHeight || 1, want = 720 / ch;
+    const cw = renderer.domElement.clientWidth, ch = renderer.domElement.clientHeight;
+    if (cw < 2 || ch < 2) return;
+    const want = Math.min(2, Math.max(0.25, 720 / ch));
     if (Math.abs(renderer.getPixelRatio() - want) > 1e-3) renderer.setPixelRatio(want);
   }
   function loop(now) {
@@ -9090,7 +9371,8 @@ void main() {
     updateTriggers();
     updateNames();
     const drawn = gameFrame();
-    audioFrame();
+    updateHitboxes(!drawn);
+    if (!splitOn() || layerSlot === 0) audioFrame();
     // (v2 draws with the game from the user's disc only: until the stage is up, nothing)
     if (!drawn) {
       // (transparent, and the clear colour put back: the game's canvas is under this one)
@@ -9110,7 +9392,6 @@ void main() {
     drawJpa();
     if (!depthDrawn) renderer.clear();
     drawShineOverlay(sgDm, t);
-    drawDebug2D();
     hudFrame();
   }
 
@@ -9186,7 +9467,11 @@ void main() {
         objectsKey: mainCtx.objectsGroup ? mainCtx.objectsKey : '' });
       split = { a, b, offset: 0, active: 0, cams: [c, camSave()], vis: null, ctx };
     } else {
-      if (split && split.ctx) { switchCtx(mainCtx); syncScene(mainCtx, [mainCtx, split.ctx]); }
+      if (split && split.ctx) {
+        if (split.ctx.trigGroup) { clearGroup(split.ctx.trigGroup); split.ctx.trigGroup = null; }
+        if (split.ctx.nameGroup) { clearGroup(split.ctx.nameGroup); split.ctx.nameGroup = null; }
+        switchCtx(mainCtx); syncScene(mainCtx, [mainCtx, split.ctx]);
+      }
       split = null;
       layerOff(1);
     }
@@ -9217,7 +9502,17 @@ void main() {
     setHidden($('rowBoth'), !on); setHidden($('backA'), !on); setHidden($('fwdA'), !on);
     document.body.classList.toggle('splitTall', on && splitTall());
     if ($('optSplit').disabled !== ghosts.length < 2) $('optSplit').disabled = ghosts.length < 2;
-    if (!on) { if (split && !splitOn()) split = null; $('optSplit').checked = false; splitUiKey = splitLblKey = ''; return; }
+    if (!on) {
+      if (split && !splitOn()) {
+        if (split.ctx) {
+          if (split.ctx.trigGroup) { clearGroup(split.ctx.trigGroup); split.ctx.trigGroup = null; }
+          if (split.ctx.nameGroup) { clearGroup(split.ctx.nameGroup); split.ctx.nameGroup = null; }
+          switchCtx(mainCtx); syncScene(mainCtx, [mainCtx, split.ctx]);
+        }
+        split = null;
+      }
+      $('optSplit').checked = false; splitUiKey = splitLblKey = ''; return;
+    }
     const nm = (g) => g.data.header.name || g.fileName;
     const ck = split.a.color + '|' + split.b.color;
     if (splitUiKey !== ck) {
@@ -9466,13 +9761,18 @@ void main() {
   const CLIP_TRY = 'ghostViewer.clipFrameByFrameTry2';   // (2: a save lost before the stage-start fix doesn't count)
   const clipTried = () => { try { return localStorage.getItem(CLIP_TRY) === '1'; } catch (e) { return false; } };
   const clipMark = (on) => { try { if (on) localStorage.setItem(CLIP_TRY, '1'); else localStorage.removeItem(CLIP_TRY); } catch (e) { } };
+  let clipStarting = false;
   async function clipStart(from, to, title) {
-    if (clipTried()) { console.warn('[clip] the last frame-by-frame save did not finish: recording in real time'); clipStartRecorder(from, to, title); return; }
-    if (clipFrameByFrame()) {
-      try { await clipStartEncoder(from, to, title); return; }
-      catch (e) { console.warn('[clip] frame by frame', e); }
-    }
-    clipStartRecorder(from, to, title);
+    if (clip || clipStarting) return;
+    clipStarting = true;
+    try {
+      if (clipTried()) { console.warn('[clip] the last frame-by-frame save did not finish: recording in real time'); clipStartRecorder(from, to, title); return; }
+      if (clipFrameByFrame()) {
+        try { await clipStartEncoder(from, to, title); return; }
+        catch (e) { console.warn('[clip] frame by frame', e); }
+      }
+      clipStartRecorder(from, to, title);
+    } finally { clipStarting = false; }
   }
   async function clipStartEncoder(from, to, title) {
     const M = await loadMuxer();
@@ -9507,7 +9807,12 @@ void main() {
     const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 12e6 } : undefined);
     const parts = [];
     rec.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+    rec.onerror = (e) => {
+      console.warn('[clip] recorder', e && e.error ? e.error : e);
+      clipDone('The clip could not be saved.');
+    };
     rec.onstop = () => {
+      if (!clip) return;
       const type = rec.mimeType || mime || 'video/webm';
       clipDownload(new Blob(parts, { type }), clipFilename(type, clip.from, title));
       clipDone('Clip saved.');
@@ -9523,6 +9828,8 @@ void main() {
     c.stopping = true;
     clipMark(false);
     try {
+      const err = c.failed();
+      if (err) { try { c.enc.close(); } catch { } clipDone('The clip could not be saved: ' + (err.message || err)); return; }
       await c.enc.flush(); c.enc.close();
       if (c.i === 0) { clipDone('Nothing to save.'); return; }
       c.muxer.finalize();
@@ -9589,7 +9896,7 @@ void main() {
   // is just "f" (the follow camera puts itself back), others are rounded to 10 units, and a file in
   // the same folder as the one before it is written "*name".
   const CAM_LETTER = { follow: 'f', fixed: 'x', free: 'r', top: 'o' };
-  const encPath = (p) => encodeURI(p).replace(/[&,#+*%](?![0-9A-F]{2})/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  const encPath = (p) => encodeURI(p).replace(/%(?![0-9A-F]{2})|[&,#+*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
   function shareUrl() {
     const r = (v) => Math.round(v), r10 = (v) => Math.round(v / 10) * 10, fr = (q) => Math.round(q / QF_PER_FRAME);
     const shared = ghosts.filter((g) => g.dgPath);
@@ -9634,7 +9941,10 @@ void main() {
     const short = !q.has('cam'), toQf = (v) => (short ? Number(v) * QF_PER_FRAME : Number(v));
     let dir = '';
     // (a link carries at most a handful of ghosts, each of a ghost's size: more is not a real link)
-    const paths = (q.get('g') || '').split(',').filter(Boolean).slice(0, SHARE_MAX_GHOSTS).map((p) => {
+    const rawG = (location.hash.slice(1).split('&').find((kv) => kv.startsWith('g=')) || '').slice(2);
+    const decG = (s) => { try { return decodeURIComponent(s.replace(/\+/g, ' ')); } catch { return s; } };
+    const paths = rawG.split(',').filter(Boolean).slice(0, SHARE_MAX_GHOSTS).map((raw) => {
+      const p = decG(raw);
       const full = p[0] === '*' ? dir + p.slice(1) : p;
       dir = full.slice(0, full.lastIndexOf('/') + 1);
       return full;
@@ -9642,7 +9952,12 @@ void main() {
     const bufs = await Promise.all(paths.map((p) => dgFetch(p).catch(() => null)));
     if (!paths.length && q.get('stage')) await loadMap(q.get('stage'));
     const added = [];
-    bufs.forEach((b, i) => { if (b) { loadBuffers([[b, paths[i].split('/').pop(), paths[i]]]); added[i] = ghosts[ghosts.length - 1]; } });
+    bufs.forEach((b, i) => {
+      if (!b) return;
+      const prevLast = ghosts[ghosts.length - 1];
+      loadBuffers([[b, paths[i].split('/').pop(), paths[i]]]);
+      if (ghosts.length && ghosts[ghosts.length - 1] !== prevLast) added[i] = ghosts[ghosts.length - 1];
+    });
     if (bufs.some((b) => !b)) showNotice('Some ghosts in the link couldn\'t be loaded.');
     const f = added[Number(q.get('f'))];
     if (f) followGhost = f;
@@ -9662,17 +9977,19 @@ void main() {
     }
     (q.get('h') || '').split(',').filter(Boolean).map(Number).forEach((i) => { if (added[i]) added[i].visible = false; });
     if (q.get('h')) { ghosts.forEach((g) => { g.path.visible = g.visible && $('optPath').checked; }); renderGhostList(); }
-    if (SPLIT_VIEW && sp.length >= 2 && added[sp[0]] && added[sp[1]]) {
+    if (SPLIT_VIEW && sp.length >= 2 && sp[0] !== sp[1] && added[sp[0]] && added[sp[1]]) {
       followGhost = added[sp[0]];
       added[sp[0]].visible = added[sp[1]].visible = true;
       setSplit(true);
-      split.a = added[sp[0]]; split.b = added[sp[1]];
-      split.offset = short ? (sp.length > 2 ? toQf(sp[2]) - t : 0) : q.has('tB') ? Number(q.get('tB')) - t : sp[2] || 0;
-      const cb = (q.get('cb') || q.get('camB') || '').split(',').map(Number);
-      split.cams = [camSave(), camSave()];
-      if (cb.length === 6 && cb.every((x) => Number.isFinite(x) && Math.abs(x) < 1e7)) { split.cams[1].p.set(cb[0], cb[1], cb[2]); split.cams[1].q.set(cb[3], cb[4], cb[5]); split.cams[1].user = performance.now() + USER_CAM_WAIT; }
-      renderGhostList();
-      splitUi();
+      if (split) {
+        split.a = added[sp[0]]; split.b = added[sp[1]];
+        split.offset = short ? (sp.length > 2 ? toQf(sp[2]) - t : 0) : q.has('tB') ? Number(q.get('tB')) - t : sp[2] || 0;
+        const cb = (q.get('cb') || q.get('camB') || '').split(',').map(Number);
+        split.cams = [camSave(), camSave()];
+        if (cb.length === 6 && cb.every((x) => Number.isFinite(x) && Math.abs(x) < 1e7)) { split.cams[1].p.set(cb[0], cb[1], cb[2]); split.cams[1].q.set(cb[3], cb[4], cb[5]); split.cams[1].user = performance.now() + USER_CAM_WAIT; }
+        renderGhostList();
+        splitUi();
+      }
     }
   }
 
@@ -9722,16 +10039,23 @@ void main() {
   {
     const sel = $('optSkin');
     try { const v = localStorage.getItem('ghostViewer.skin'); if (v && [...sel.options].some((o) => o.value === v)) sel.value = v; } catch { }
-    const apply = () => { if (gameLayer) gameLayer.skin = sel.value; ghosts.forEach((g) => setMarkerBody(g.marker)); update(); };
+    const apply = () => { layerSlots.forEach((s) => { if (s.layer) s.layer.skin = sel.value; }); ghosts.forEach((g) => setMarkerBody(g.marker)); update(); };
     sel.onchange = () => { try { localStorage.setItem('ghostViewer.skin', sel.value); } catch { } apply(); };
-    setInterval(() => { if (gameLayer && gameLayer.skin !== sel.value) apply(); }, 500);
+    setInterval(() => { if (layerSlots.some((s) => s.layer && s.layer.skin !== sel.value)) apply(); }, 500);
   }
   $('optRing').onchange = (e) => ghosts.forEach((g) => { if (g.marker.userData.ring) g.marker.userData.ring.visible = e.target.checked; });
   $('optWire').onchange = (e) => { setWireframe(e.target.checked); update(); };
   $('optNames').onchange = () => { updateNames(); update(); };
   $('optTriggers').onchange = () => { updateTriggers(); update(); };
   $('optAutoStage').onchange = () => { autoStageRoute = ''; update(); updateMapNotice(); };
-  $('optObjects').onchange = (e) => { if (objectsGroup) objectsGroup.visible = e.target.checked; };
+  $('optObjects').onchange = (e) => {
+    const on = e.target.checked;
+    if (objectsGroup) objectsGroup.visible = on;
+    if (split && split.ctx && split.ctx.objectsGroup) split.ctx.objectsGroup.visible = on;
+    update();
+  };
+  $('optTriggers').onchange = () => { updateTriggers(); update(); };
+  $('optHitboxes').onchange = () => { updateHitboxes(); update(); };
   $('optMirror').onchange = (e) => { globalThis.__mirrors = e.target.checked ? 1 : 0; };
   globalThis.__mirrors = $('optMirror').checked ? 1 : 0;
   $('optShines').onchange = () => update();
@@ -10348,9 +10672,11 @@ void main() {
       const rolls = [];
       if (d.rng && d.header && d.header.region === 'JP') for (const c of d.rng.callers) if (c >= 0x8017CF44 && c < 0x8017D610) rolls.push(...ghostRngRolls(d, { caller: c }));
       rolls.sort((a, b) => a.qf - b.qf);
-      r = { rolls, next: 0 }; voiceRolls.set(d, r);
+      r = { rolls, next: 0, lastT: t }; voiceRolls.set(d, r);
     }
     if (!r.rolls.length) return Math.random;
+    if (t < r.lastT) r.next = 0;
+    r.lastT = t;
     return () => {
       while (r.next < r.rolls.length && r.rolls[r.next].qf < t - 8) r.next++;
       if (r.next < r.rolls.length && r.rolls[r.next].qf <= t + 8) return r.rolls[r.next++].used / 32768;
@@ -10392,7 +10718,8 @@ void main() {
     return gameLayer && gameLayer.fs && objectsGroup ? objectsGroup.userData.scene : null;
   }
   function setGameLook(on) {
-    mapMaterials.forEach((m) => { if (m.colorWrite !== !on) m.colorWrite = !on; });
+    const wire = $('optWire').checked;
+    mapMaterials.forEach((m) => { if (m.colorWrite !== !on) m.colorWrite = !on; m.wireframe = wire && !on; });
     const sky = mapGroup && mapGroup.userData.sky;
     if (sky && on) sky.visible = false;
     if (on) scene.background = null;
@@ -10420,7 +10747,10 @@ void main() {
     const pa = g.getAttribute('position');
     if (pa && pa.array.length === s.positions.length) { pa.array.set(s.positions); pa.needsUpdate = true; }
     else g.setAttribute('position', new THREE.BufferAttribute(s.positions, 3));
-    g.setIndex(new THREE.BufferAttribute(s.index, 1));
+    const ia = g.getIndex();
+    if (ia && ia.array.length >= s.index.length && ia.array.constructor === s.index.constructor) { ia.array.set(s.index); ia.needsUpdate = true; }
+    else g.setIndex(new THREE.BufferAttribute(s.index.slice(), 1));
+    g.setDrawRange(0, s.index.length);
     bathWaterMesh.visible = true;
   }
   function gameFrame() {
@@ -10630,6 +10960,7 @@ void main() {
     e.target.value = '';
   };
   $('optSnap').onchange = (e) => { if (window.GameSim) window.GameSim.setCorrectDrift(e.target.checked); };
+  if (window.GameSim) window.GameSim.setCorrectDrift($('optSnap').checked);
   $('optReplayMode').onchange = () => { layerSlots.forEach((s) => { if (s.layer && s.layer.sim) applyReplayMode(s.layer.sim); }); update(); };
   // the disc kept from last time opens by itself; else the button for the one picked last time
   if (gameLayer && Desktop) Desktop.rememberedDisc().then((meta) => useDesktopDisc(meta)).catch((e) => console.warn('[disc] remembered desktop path', e));

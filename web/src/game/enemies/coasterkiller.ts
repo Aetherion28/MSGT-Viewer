@@ -125,6 +125,12 @@ export class CoasterKiller extends CoasterEnemy {
     /** 0x1AC: how far its collision grows when it blows up */
     unk1AC = 0;
     mKillerModel: any = null; mDownModel: any = null;
+    // TCoasterKiller::init (coasterkiller.cpp:191-206): black TEVREG0 overrides on body/nose/eyes/downkiller
+    get tevColors0(): Record<string, number[]> {
+        return this.mactor === this.mDownModel
+            ? { '0': [0, 0, 0, 255] }
+            : { _nosemat1: [0, 0, 0, 255], _eyesmat1: [0, 0, 0, 255], _body1: [0, 0, 0, 255] };
+    }
     constructor(w: World, name = 'コースターキラー') { super(w, name); }
     get mgrCK() { return this.manager as CoasterKillerManager; }
     init(m: any) {

@@ -523,7 +523,7 @@ const JPA = (() => {
         }`.replace('textureSize0', `${res.tex[bs.texIndex] ? res.tex[bs.texIndex].w + '.0, ' + res.tex[bs.texIndex].h + '.0' : '1.0, 1.0'}`),
       transparent: blend, depthTest: !!bs.zCmp, depthWrite: !!bs.zUpd, side: THREE.DoubleSide, fog: false,
     });
-    m.depthFunc = DEPTH[bs.zFunc] || THREE.LessEqualDepth;
+    m.depthFunc = DEPTH[bs.zFunc] ?? THREE.LessEqualDepth;
     if (blend) {
       m.blending = THREE.CustomBlending;
       m.blendEquation = THREE.AddEquation;
@@ -537,7 +537,7 @@ const JPA = (() => {
       this.res = prepare(res);
       const g = new THREE.BufferGeometry();
       this.P = new Float32Array(max * 3); this.U = new Float32Array(max * 2); this.C0 = new Float32Array(max * 4); this.C1 = new Float32Array(max * 3);
-      this.I = new Uint32Array(max * 2);
+      this.I = new Uint32Array(max * 3);
       g.setAttribute('position', new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage));
       g.setAttribute('uv', new THREE.BufferAttribute(this.U, 2).setUsage(THREE.DynamicDrawUsage));
       g.setAttribute('c0', new THREE.BufferAttribute(this.C0, 4).setUsage(THREE.DynamicDrawUsage));

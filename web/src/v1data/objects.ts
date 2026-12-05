@@ -139,6 +139,7 @@ function gessoBody(ctx: LibCtx, arc: Arc) {
         const model = bmd.parse(raw);
         const hit = arc.has(GESSO_DIR + 'bgeso_hit.btk') ? parseBtk(arc.get(GESSO_DIR + 'bgeso_hit.btk')!) : null;
         addSkinned(w, model, `m${idx}`, parseBck(arc.get(GESSO_DIR + 'bgeso_wait2.bck')!), null, hit);
+        P.spec(ctx, idx, { f: GESSO_DIR + 'bgeso_body.bmd' });
         const eye = model.materials.find((m) => m.name === '_mat_eye');
         if (eye && eye.gx) {
             const texnos = eye.gx.texnos, slots: number[] = [];
@@ -168,6 +169,7 @@ function gessoPart(ctx: LibCtx, arc: Arc, name: string, skinnedBck: string | nul
         const model = bmd.parse(arc.get(path)!);
         if (skinnedBck !== null) addSkinned(w, model, `m${idx}`, skinnedBck ? parseBck(arc.get(GESSO_DIR + skinnedBck + '.bck')!) : { d: 1, l: 0, j: [] });
         else addModels(w, [model], `m${idx}`);
+        P.spec(ctx, idx, { f: path });
     } catch (e) { console.warn('[v1data] skip Gooper Blooper part', name, e); lib.set(key, -1); }
     return lib.get(key)!;
 }
@@ -271,21 +273,69 @@ function addGoop(w: GlbWriter, raw: Bytes, img: { w: number; h: number; d: Uint8
 
 // ---------------------------------------------------------------- triggers (tools/build_triggers.py)
 const CUBES: Record<string, string> = { カメラキューブテーブル: 'camera', エリアキューブテーブル: 'area', 流れキューブテーブル: 'stream', ワイヤーキューブテーブル: 'wire', 影キューブテーブル: 'shadow',
-    鏡キューブテーブル: 'mirror', サウンド切り替えキューブテーブル: 'sound', 高速Ａキューブテーブル: 'fastA', 高速Ｂキューブテーブル: 'fastB', 高速Ｃキューブテーブル: 'fastC' };
+    鏡キューブテーブル: 'mirror', サウンド切り替えキューブテーブル: 'sound', サウンドエフェクトキューブテーブル: 'soundFx', 高速Ａキューブテーブル: 'fastA', 高速Ｂキューブテーブル: 'fastB', 高速Ｃキューブテーブル: 'fastC' };
 const STAGE_CHANGE: Record<string, string> = { MapObjChangeStage: 'stage', MapObjChangeStageHipDrop: 'stageHipDrop', ChangeStageMerrygoround: 'stage' };
+// Invisible TMapObjBase cylinder triggers (MoveBG/MapObjHide.cpp, MapObjTown.cpp, MapObjPinna.cpp, objdata.ts):
+// [kind, radius, height, yOffset] scaled by max(sx, sz) horizontally and sy vertically.
+const HIDE_TRIGGERS: Record<string, [string, number, number, number]> = {
+    HideObj: ['hide', 100, 60, -10],
+    WaterHitHideObj: ['waterHide', 60, 20, 0],
+    FruitHitHideObj: ['fruitHide', 100, 60, 0],
+    HipDropHideObj: ['hipDropHide', 100, 60, 0],
+    WaterRecoverObj: ['waterRecover', 40, 40, 0],
+};
 const ENEMY_ZONES: Record<string, [string, any, [string, string, (p: any) => number][]]> = {
     Cannon: ['cannon', { mSLHideDist: 300.0, mSLBombDist: 2000.0, mSLKillerDist: 10000.0 }, [
         ['bomb', 'Monty Mole: throws bombs', (p) => p.mSLBombDist], ['bomb2', 'Monty Mole: bomb after goop', (p) => p.mSLBombDist * 2 ** 0.5],
         ['hide', 'Monty Mole: hides', (p) => p.mSLHideDist], ['unhide', 'Monty Mole: comes back out past', (p) => p.mSLHideDist * 3]]],
 };
 const r2 = (v: number) => pyRound(v, 2);
+function findArcFile(arc: Arc, target: string): Bytes | null {
+    const low = target.toLowerCase();
+    const hit = arc.get(low);
+    if (hit) return hit;
+    for (const [k, v] of arc) if (k.toLowerCase() === low) return v;
+    return null;
+}
 function corkHeld(arc: Arc, objs: [SceneObj, any][]) {
     const cork = objs.find(([o]) => o.type === 'MareCork');
-    if (!cork || !arc.has('mapobj/marecork.bmd')) return null;
+    const raw = cork ? findArcFile(arc, 'mapobj/marecork.bmd') : null;
+    if (!cork || !raw) return null;
     const [[cx, cy, cz], rot] = cork[1], ry = (rot[1] * Math.PI) / 180;
-    const j = bmd.parse(arc.get('mapobj/marecork.bmd')!).jointsWorld[2];
+    const j = bmd.parse(raw).jointsWorld[2];
     const lx = j[3], ly = j[7], lz = j[11];
     return [cx + lx * Math.cos(ry) + lz * Math.sin(ry), cy + ly, cz - lx * Math.sin(ry) + lz * Math.cos(ry)];
+}
+/** TMerrygoround::initMapObj (MapObjPinna.cpp:533-579): spawns ChangeStageMerrygoround (dest 0x29, scale.y *= 1.5 -> r=100, h=150) at joint yoshi_warp, y - 600. */
+function merryWarpPos(arc: Arc, pos: number[], rot: number[], scale: number[]): number[] | null {
+    const raw = findArcFile(arc, 'mapobj/merrygoround.bmd');
+    if (!raw) return null;
+    try {
+        const m = bmd.parse(raw, { decodeTextures: false });
+        const ji = m.jointNames.indexOf('yoshi_warp');
+        if (ji < 0) return null;
+        const j = m.jointsWorld[ji];
+        const lx = j[3] * scale[0], ly = j[7] * scale[1], lz = j[11] * scale[2];
+        const rm = bmd.eulerMatrix(rot[0], rot[1], rot[2]);
+        return [
+            pos[0] + rm[0] * lx + rm[1] * ly + rm[2] * lz,
+            pos[1] + rm[3] * lx + rm[4] * ly + rm[5] * lz - 600,
+            pos[2] + rm[6] * lx + rm[7] * ly + rm[8] * lz,
+        ];
+    } catch { return null; }
+}
+/** TDamageObj::load (MapObjTown.cpp:366-383): active only when mode string is "normal" or "water". */
+function damageObjMode(payload: Bytes): string | null {
+    try {
+        const [, p0] = lstr(payload, 36);
+        for (const p of [p0, p0 + 4]) {
+            if (p + 2 > payload.length) continue;
+            const [b] = lstr(payload, p);
+            const s = asciiStr(b);
+            if (s === 'normal' || s === 'water') return s;
+        }
+    } catch { /* */ }
+    return null;
 }
 export function triggers(arc: Arc) {
     const out: any[] = [], placed: [SceneObj, any][] = [];
@@ -299,11 +349,32 @@ export function triggers(arc: Arc) {
             let val = 0;
             try { const p = actorTail(o.payload); if (p + 4 > o.payload.length) throw new RangeError(); val = u32(o.payload, p); } catch { val = 0; }
             out.push([STAGE_CHANGE[t] || 'demo', t, r2(x), r2(y), r2(z), r2(rx), r2(ry), r2(rz), r2(100 * Math.max(sx, sz)), r2(100 * sy), 0, val]);
+        } else if (t === 'Merrygoround') {
+            const wp = merryWarpPos(arc, [x, y, z], [rx, ry, rz], [sx, sy, sz]);
+            if (wp) out.push(['stage', 'ChangeStageMerrygoround', r2(wp[0]), r2(wp[1]), r2(wp[2]), 0, 0, 0, 100, 150, 0, 0x29]);
         } else if (t === 'WarpArea') {
             let a = 0, b = 0;
-            try { lstr(o.payload, 36); if (o.payload.length < 8) throw new RangeError(); a = u32(o.payload, o.payload.length - 8); b = u32(o.payload, o.payload.length - 4); } catch { a = b = 0; }
+            try {
+                lstr(o.payload, 36);
+                if (o.payload.length < 8) throw new RangeError();
+                // TWarpAreaActor::load (MapObjSirena.cpp:1125-1158): two u32s stored into signed s16 unk68/unk6A (-1 = none)
+                a = (u32(o.payload, o.payload.length - 8) << 16) >> 16;
+                b = (u32(o.payload, o.payload.length - 4) << 16) >> 16;
+            } catch { a = b = 0; }
             out.push(['warp', t, r2(x), r2(y), r2(z), r2(rx), r2(ry), r2(rz), r2(100 * sx), r2(100 * sy), 0, [a, b]]);
-        } else if (t === 'AreaCylinder' || t === 'AreaSphere') out.push(['areaCyl', o.name, r2(x), r2(y), r2(z), 0, 0, 0, r2(sx * 50), r2(sy * 50), 0, 0]);
+        } else if (t === 'AreaCylinder' || t === 'AreaSphere') {
+            // Both AreaCylinder and AreaSphere instantiate TAreaCylinder (MarNameRefGen.cpp:125-129, areacylinder.cpp:12-25)
+            out.push(['areaCyl', o.name, r2(x), r2(y), r2(z), 0, 0, 0, r2(sx * 50), r2(sy * 50), 0, 0]);
+        } else if (t === 'DamageObj') {
+            const mode = damageObjMode(o.payload);
+            if (mode) out.push(['damage', o.name || t, r2(x), r2(y), r2(z), 0, 0, 0, r2(50 * sx), r2(100 * sy), 0, mode]);
+        } else if (t in HIDE_TRIGGERS) {
+            const [kind, br, bh, yOff] = HIDE_TRIGGERS[t];
+            out.push([kind, o.name || t, r2(x), r2(y + yOff * sy), r2(z), 0, 0, 0, r2(br * Math.max(sx, sz)), r2(bh * sy), 0, 0]);
+        } else if (t === 'MareEventPoint') {
+            // TMareEventPoint::load (MapObjMare.cpp:1034-1038): unscaled water-damage cylinder r=300, h=600
+            out.push(['eventPoint', o.name || t, r2(x), r2(y), r2(z), 0, 0, 0, 300, 600, 0, 0]);
+        }
     }
     if (arc.has('map/tables.bin')) for (const o of parseScene(arc.get('map/tables.bin')!)) {
         if (!['CubeGeneralInfo', 'CameraCubeInfo', 'CubeStreamInfo'].includes(o.type)) continue;
@@ -313,8 +384,9 @@ export function triggers(arc: Arc) {
     }
     for (const [t, [name, defaults, zones]] of Object.entries(ENEMY_ZONES)) {
         const prm: any = { ...defaults };
-        const raw = arc.get(`map/params/enemy/${name}.prm`);
+        const raw = findArcFile(arc, `map/params/enemy/${name}.prm`);
         if (raw) { try { Object.assign(prm, parsePrm(raw)); } catch { /* */ } }
+        else { const ep = P.enemyParams(arc, t); if (ep) Object.assign(prm, ep); }
         for (const [o, pos] of placed) {
             if (o.type !== t) continue;
             let [x, y, z] = pos;
@@ -363,7 +435,7 @@ export async function buildArea(entry: AreaEntry, table: string[][], sceneArc: (
             const hidden = !!(key && key.startsWith('invisible_'));
             if (hidden) keys = [key!.slice('invisible_'.length), ...keys.slice(1)];
             const mpath = P.findModel(arc, typ, keys, OBJTABLE);
-            let extra: any = null, mi = -1;
+            let extra: any = null, mi = -1, modelDg = '';
             const bmtPath = () => { for (const k of keys || []) { const e = P.MAT_TABLES[(OBJTABLE[k] || {}).actor]; if (e) return 'mapobj/' + e[0]; } return null; };
             if (typ === 'Cannon' && arc.has('cannon/default.bmd')) {
                 const [parts, mole, hit] = P.cannonParts(arc);
@@ -375,6 +447,7 @@ export async function buildArea(entry: AreaEntry, table: string[][], sceneArc: (
             } else if (mpath) {
                 const [bmt, texOnly] = P.matTable(arc, keys, OBJTABLE);
                 const dg = P.digest(arc.get(mpath)!, T(bmt), texOnly ? new Uint8Array([0x54]) : new Uint8Array(0));
+                modelDg = dg;
                 if (!lib.has(dg)) {
                     try {
                         const raw = bmd.parse(arc.get(mpath)!, { bmt, bmtTexOnly: texOnly });
@@ -401,7 +474,8 @@ export async function buildArea(entry: AreaEntry, table: string[][], sceneArc: (
                         shrink: typ === 'JumpBase' && arc.has(sp) ? sp : null });
                 }
             }
-            if (P.NPC_ORDER.includes(typ) && mpath && posed.get(P.digest(arc.get(mpath)!))) extra = P.npcExtra(ctx, arc, typ, o.payload, posed.get(P.digest(arc.get(mpath)!))!) || extra;
+            const npcBody = mpath ? posed.get(modelDg) || posed.get(P.digest(arc.get(mpath)!)) : undefined;
+            if (P.NPC_ORDER.includes(typ) && npcBody) extra = P.npcExtra(ctx, arc, typ, o.payload, npcBody) || extra;
             if (typ === 'MareCork') { const track = P.corkTrack(arc); if (track) extra = { cork: track }; }
             if ((typ === 'WoodBlock' || typ === 'YoshiBlock') && o.payload.length >= 12) {
                 const L = o.payload.length, rgb = [s32(o.payload, L - 12), s32(o.payload, L - 8), s32(o.payload, L - 4)];

@@ -30,12 +30,14 @@ import { MaterialData } from '../noclip/Common/JSYSTEM/J3D/J3DGraphBase.js';
 import * as Viewer from '../noclip/viewer.js';
 
 /**
- * sort layers, all after the translucent ones (0x80): the game draws the manta's shadow with the
- * enemies, after the map has drawn its translucent parts (the sea, the goop layers), so those are
- * shaded too (the goop pool under the manta in Sirena). The particles, drawn after the enemies in
- * the game and in the same 0x80 layer here, are shaded as well (not the game's).
+ * sort layers, all after translucent models (0x80) and before BeamDraw (0x90): count UP from 0 by
+ * STEP = 4/255 (exact JP 1.0 setupEfbAlpha step; supports up to 63 overlapping mantas without
+ * clamping holes), double 6 times (4 * 64 = 256 -> saturates to 1 for any count >= 1), scale by
+ * K0.a, shade once (single-strength even where mantas overlap), then restore alpha to 1.
  */
-const L_ALPHA1 = 0x8A, L_BACK = 0x8B, L_FRONT = 0x8C, L_SHADE = 0x8D, L_RESTORE = 0x8F;
+const L_CLEAR = 0x82, L_BACK = 0x83, L_FRONT = 0x84, L_DOUBLE0 = 0x85, DOUBLE_PASSES = 6,
+    L_TIMES_A = 0x8B, L_MUL = 0x8C, L_ADD = 0x8D, L_RESTORE = 0x8E;
+const STEP = 4 / 255;
 
 function passClr(mb: GXMaterialBuilder) {
     mb.setChanCtrl(GX.ColorChannelID.COLOR0A0, false, GX.ColorSrc.REG, GX.ColorSrc.REG, 0, GX.DiffuseFunction.NONE, GX.AttenuationFunction.NONE);
@@ -47,8 +49,8 @@ function passClr(mb: GXMaterialBuilder) {
 }
 
 /**
- * The volume's materials on a manta model instance: back (cull front, subtract K0.a from the
- * alpha) or front (cull back, add it), alpha only, depth GEQUAL, no depth write.
+ * The volume's materials on a manta model instance: back (cull front, add STEP to alpha) or front
+ * (cull back, subtract STEP), alpha only, depth GEQUAL, no depth write.
  */
 export function mantaVolumeMaterials(inst: J3DModelInstanceSimple, back: boolean) {
     for (const mi of inst.materialInstances) {
@@ -56,22 +58,25 @@ export function mantaVolumeMaterials(inst: J3DModelInstanceSimple, back: boolean
         passClr(mb);
         mb.setCullMode(back ? GX.CullMode.FRONT : GX.CullMode.BACK);
         mb.setZMode(true, GX.CompareType.GEQUAL, false);
-        mb.setBlendMode(back ? GX.BlendMode.SUBTRACT : GX.BlendMode.BLEND, GX.BlendFactor.ONE, GX.BlendFactor.ONE);
+        mb.setBlendMode(back ? GX.BlendMode.BLEND : GX.BlendMode.SUBTRACT, GX.BlendFactor.ONE, GX.BlendFactor.ONE);
         mb.setColorUpdate(false); mb.setAlphaUpdate(true);
         const me = mi.materialData.material;
         mi.setMaterialData(new MaterialData({ ...me, gxMaterial: mb.finish(), translucent: false } as any));
         mi.setSortKeyLayer((back ? L_BACK : L_FRONT) as any, false);
+        mi.setColorOverride(ColorKind.MAT0, { r: 0, g: 0, b: 0, a: STEP });
     }
 }
-/** K0.a (0..1) as the volume's material colour alpha */
-export function setMantaVolumeAlpha(inst: J3DModelInstanceSimple, a: number) {
-    for (const mi of inst.materialInstances) mi.setColorOverride(ColorKind.MAT0, { r: 0, g: 0, b: 0, a });
+/** Set volume count step (fixed 4/255 to match bossManta.cpp setupEfbAlpha). */
+export function setMantaVolumeAlpha(inst: J3DModelInstanceSimple, _a: number) {
+    for (const mi of inst.materialInstances) mi.setColorOverride(ColorKind.MAT0, { r: 0, g: 0, b: 0, a: STEP });
 }
 
 /** The full-screen passes (in the main pass, in view space just past the near plane). */
 export class MantaShadowQuads {
     private dd = new TDDraw('manta shadow');
-    private alpha1: GXMaterialHelperGfx;
+    private alphaSet: GXMaterialHelperGfx;
+    private doubleA: GXMaterialHelperGfx;
+    private timesA: GXMaterialHelperGfx;
     private mul: GXMaterialHelperGfx;
     private add: GXMaterialHelperGfx;
     private mp = new MaterialParams();
@@ -87,9 +92,13 @@ export class MantaShadowQuads {
             f(mb);
             return new GXMaterialHelperGfx(mb.finish());
         };
-        this.alpha1 = make('MantaShadowAlpha', (mb) => { mb.setBlendMode(GX.BlendMode.NONE, GX.BlendFactor.ONE, GX.BlendFactor.ZERO); mb.setColorUpdate(false); mb.setAlphaUpdate(true); });
-        this.mul = make('MantaShadowMul', (mb) => { mb.setBlendMode(GX.BlendMode.BLEND, GX.BlendFactor.ZERO, GX.BlendFactor.DSTALPHA); mb.setColorUpdate(true); mb.setAlphaUpdate(false); });
-        this.add = make('MantaShadowAdd', (mb) => { mb.setBlendMode(GX.BlendMode.BLEND, GX.BlendFactor.INVDSTALPHA, GX.BlendFactor.ONE); mb.setColorUpdate(true); mb.setAlphaUpdate(false); });
+        const alphaOnly = (mb: GXMaterialBuilder) => { mb.setColorUpdate(false); mb.setAlphaUpdate(true); };
+        const colorOnly = (mb: GXMaterialBuilder) => { mb.setColorUpdate(true); mb.setAlphaUpdate(false); };
+        this.alphaSet = make('MantaShadowAlpha', (mb) => { mb.setBlendMode(GX.BlendMode.NONE, GX.BlendFactor.ONE, GX.BlendFactor.ZERO); alphaOnly(mb); });
+        this.doubleA = make('MantaShadowDouble', (mb) => { mb.setBlendMode(GX.BlendMode.BLEND, GX.BlendFactor.DSTALPHA, GX.BlendFactor.ONE); alphaOnly(mb); });
+        this.timesA = make('MantaShadowTimes', (mb) => { mb.setBlendMode(GX.BlendMode.BLEND, GX.BlendFactor.ZERO, GX.BlendFactor.SRCALPHA); alphaOnly(mb); });
+        this.mul = make('MantaShadowMul', (mb) => { mb.setBlendMode(GX.BlendMode.BLEND, GX.BlendFactor.ZERO, GX.BlendFactor.INVDSTALPHA); colorOnly(mb); });
+        this.add = make('MantaShadowAdd', (mb) => { mb.setBlendMode(GX.BlendMode.BLEND, GX.BlendFactor.DSTALPHA, GX.BlendFactor.ONE); colorOnly(mb); });
     }
     private quad(rim: GfxRenderInstManager, vi: Viewer.ViewerRenderInput, h: GXMaterialHelperGfx, layer: number, c: number[]) {
         const inst = rim.newRenderInst();
@@ -112,13 +121,15 @@ export class MantaShadowQuads {
         this.dd.end();
         this.dd.endDraw(rim);
         const ka = color[3] / 255, k = [color[0] / 255, color[1] / 255, color[2] / 255];
-        this.quad(rim, vi, this.alpha1, L_ALPHA1, [0, 0, 0, 1]);
-        this.quad(rim, vi, this.mul, L_SHADE, [0, 0, 0, 0]);
+        this.quad(rim, vi, this.alphaSet, L_CLEAR, [0, 0, 0, 0]);
+        for (let i = 0; i < DOUBLE_PASSES; i++) this.quad(rim, vi, this.doubleA, L_DOUBLE0 + i, [0, 0, 0, 1]);
+        this.quad(rim, vi, this.timesA, L_TIMES_A, [0, 0, 0, ka]);
+        this.quad(rim, vi, this.mul, L_MUL, [0, 0, 0, 0]);
         if (ka > 0) {
             const n = Math.min(4, Math.max(1, Math.ceil(Math.max(...k) / ka - 1e-6)));
-            for (let i = 0; i < n; i++) this.quad(rim, vi, this.add, L_SHADE + 1, [k[0] / (n * ka), k[1] / (n * ka), k[2] / (n * ka), 0]);
+            for (let i = 0; i < n; i++) this.quad(rim, vi, this.add, L_ADD, [k[0] / (n * ka), k[1] / (n * ka), k[2] / (n * ka), 0]);
         }
-        this.quad(rim, vi, this.alpha1, L_RESTORE, [0, 0, 0, 1]);
+        this.quad(rim, vi, this.alphaSet, L_RESTORE, [0, 0, 0, 1]);
     }
     destroy(device: GfxDevice) { this.dd.destroy(device); }
 }

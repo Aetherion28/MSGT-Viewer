@@ -132,7 +132,7 @@ export class HPMeterDraw {
             d.endDraw(rim);
             if (!d.hasIndicesToDraw()) return;
             const inst = d.makeRenderInst(rim);
-            inst.sortKey = makeSortKey(GfxRendererLayer.TRANSLUCENT + 0x10 + i);
+            inst.sortKey = makeSortKey(GfxRendererLayer.TRANSLUCENT + 0x30 + i);
             this.helper.setOnRenderInst(rim.gfxRenderCache, inst);
             const c = q.color;
             colorFromRGBA(this.mp.u_Color[ColorKind.MAT0], c[0] / 255, c[1] / 255, c[2] / 255, c[3] / 255);

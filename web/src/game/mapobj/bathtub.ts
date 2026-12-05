@@ -54,7 +54,7 @@ export function quatRotateJ(qx: number, qy: number, qz: number, qw: number, vx: 
         fmadd(tw, -qy, fmadd(tz, -qx, fmadd(tx, qz, fr(ty * qw)))),
         fmadd(tw, -qz, fmadd(tz, qw, fmsub(tx, -qy, fr(ty * -qx)))));
 }
-import { World, Stream, HitActor, LiveActor, TakeActor, LF, MSG, ANM_BCK, ANM_FRAME_RATE, readParams, PSchema } from '../engine.js';
+import { World, Stream, HitActor, LiveActor, TakeActor, MActor, AnmData, LF, MSG, ANM_BCK, ANM_BTK, ANM_BRK, ANM_FRAME_RATE, CUE_MOVE, CUE_CALC_ANIM, readParams, PSchema } from '../engine.js';
 import { register } from '../scene.js';
 import { SE } from '../soundids.js';
 import { holdKey } from '../sound.js';
@@ -170,6 +170,7 @@ export class Bathtub extends MapObjBase {
     unk29A = 0;
     unk2A0 = 0;
     private joints: mat4[] | null = null;
+    private shineActor: LiveActor | null = null;
 
     constructor(w: World, name = 'バスタブ') {
         super(w, name);
@@ -219,6 +220,14 @@ export class Bathtub extends MapObjBase {
         this.mMarioJntIdx = j('mario'); this.mStarJntIdx = j('star');
         this.mWaterJntIdx = [j('water4'), j('water5'), j('water1'), j('water2'), j('water3')];
         this.mDuckJntIdx = j('ahiru'); this.mSubmarineJntIdx = j('submarin'); this.mJuniorJntIdx = j('Jr'); this.mKoopaJntIdx = j('koopa');
+        if (this.world.files.scene('map/map/shine/shine_3bai.bmd')) {
+            const sa = new LiveActor(this.world, 'bathtub_shine');
+            sa.mactor = new MActor('map/map/shine/shine_3bai.bmd', new AnmData('map/map/shine', this.world.files));
+            sa.scale.set(3, 3, 3);
+            sa.drawn = () => !this.checkLiveFlag(LF.DEAD | LF.HIDDEN);
+            this.world.extras.push(sa);
+            this.shineActor = sa;
+        }
         this.unk298 = 1;
     }
 
@@ -299,7 +308,11 @@ export class Bathtub extends MapObjBase {
         if (!V.GMSJ01 && !V.GMSE01) this.onLiveFlag(LF.CALC_INT_FRAME);
         super.perform(cue);
         if (!(this.liveFlag & LF.CALC_INT_FRAME)) this.joints = null;
-        // (the shine model, the help balloons by getNumGripsDead and mMoveTickCount: drawing / 2D only)
+        if (this.shineActor && (cue & (CUE_MOVE | CUE_CALC_ANIM))) {
+            const sm = this.getShineMtx();
+            if (sm) this.shineActor.baseTR.set(sm);
+        }
+        // (the help balloons by getNumGripsDead and mMoveTickCount: 2D only)
     }
     /** the joints as the game's calc leaves them: worked out now, at the whole-number frame (the matrices control() reads next frame) */
     calcModel(intFrame: boolean) {
@@ -602,6 +615,7 @@ export class BathtubGripPartsHard extends BathtubGripParts {
 }
 
 // ---------------------------------------------------------------- TBathtubGrip
+const standEffectAnm = new WeakMap<World, AnmData>();
 export class BathtubGrip extends MapObjBase {
     /** unk138 the sounds' places, unk150 / unk164 the weak and hard collisions, unk1A8 / unk1BC their parts, unk200 the hard parts' joints */
     unk138 = [new V3(), new V3()];
@@ -614,6 +628,7 @@ export class BathtubGrip extends MapObjBase {
     unk24C = 0; unk250 = 1; unk254 = 0; unk258 = 100;
     unk260 = 0;
     private joints: mat4[] | null = null;
+    private crackActor: LiveActor | null = null;
     constructor(w: World, public unk244: Bathtub, angle: number, name = '壊れかけのバスタブの取っ手') {
         super(w, name);
         this.unk254 = 0;
@@ -633,6 +648,15 @@ export class BathtubGrip extends MapObjBase {
                 this.unk150[i] = new ObjCollision(w, KIND_MOVE, this.unk1A8[i]);
                 this.unk150[i].init(`mapObj/stand_break_${jb}.col`, 0);
             }
+        }
+        if (w.files.scene('map/map/stand_effect/stand_effect.bmd')) {
+            let ad = standEffectAnm.get(w);
+            if (!ad) { ad = new AnmData('map/map/stand_effect', w.files); standEffectAnm.set(w, ad); }
+            const ca = new LiveActor(w, 'stand_effect');
+            ca.mactor = new MActor('map/map/stand_effect/stand_effect.bmd', ad);
+            ca.drawn = () => this.isCracking() && this.unk260 === 0 && !this.checkLiveFlag(LF.DEAD);
+            w.extras.push(ca);
+            this.crackActor = ca;
         }
         this.reset();
     }
@@ -655,11 +679,29 @@ export class BathtubGrip extends MapObjBase {
     perform(cue: number) {
         super.perform(cue);
         this.joints = null;
-        // (the crack effect model unk25C: drawing only)
+        const ca = this.crackActor;
+        if (ca && this.isCracking() && this.unk260 === 0 && !this.checkLiveFlag(LF.DEAD)) {
+            if (cue & CUE_MOVE) ca.baseTR.set(this.getRootJointMtx());
+            if ((cue & CUE_CALC_ANIM) && ca.mactor) {
+                ca.baseTR.set(this.getRootJointMtx());
+                ca.mactor.frameUpdate();
+                if (ca.mactor.curAnmEndsNext(ANM_BCK)) this.unk260 = 1;
+            }
+        }
     }
     isCracking() { return this.unk254 > 0 || this.unk248 !== 0; }
-    /** startCrack (the effect model's stand_effect animations: drawing only) */
-    startCrack() { this.unk254 = 1; }
+    /** startCrack: MapObjCorona.cpp:150-169 */
+    startCrack() {
+        this.unk254 = 1;
+        const ma = this.crackActor && this.crackActor.mactor;
+        if (ma) {
+            this.unk260 = 0;
+            ma.setBck('stand_effect');
+            ma.setFrameRate(fr(ANM_FRAME_RATE() * 6), ANM_BCK);
+            ma.setAnimation('stand_effect', ANM_BTK);
+            ma.setAnimation('stand_effect', ANM_BRK);
+        }
+    }
     /** startBreak(animation, count, speed): the stand_break BCK (the first two swapped) */
     startBreak(animation: number, count: number, speed: number) {
         this.unk258 = count; this.unk250 = speed;

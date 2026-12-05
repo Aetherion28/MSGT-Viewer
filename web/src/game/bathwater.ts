@@ -335,8 +335,10 @@ export class MeshRenderer implements Renderer {
         const ey = fr(thing.y + R3), depthRange = fr(R3 - negR);
         const cell = fr(unk800B0 * G.meshWidth);
         const x0 = fr(fr(-0.5 * G.meshWidth) + thing.x), z0 = fr(fr(-0.5 * G.meshWidth) + thing.z);
-        // the Z buffer: the highest surface at each texel's centre (cleared far = ey - depthRange)
-        const top = new Float64Array(n * n).fill(-Infinity);
+        // the Z buffer: reuse persistent scratch buffer (no per-tick allocation); separate unmasked lower skirt for visual mesh
+        let top: Float64Array = (this as any)._top;
+        if (!top || top.length !== n * n) top = (this as any)._top = new Float64Array(n * n);
+        top.fill(-Infinity);
         for (let w = 0; w < waters.length; w++) {
             const P = params[w];
             if (!P.isVisible) continue;
@@ -371,13 +373,33 @@ export class MeshRenderer implements Renderer {
                 }
             };
             disc(thing.y, rad);
-            disc(fr(thing.y + fr(0.5 * negR)), fr(fr(unk800B0 * G.meshWidth) + rad));
         }
+        // Snapshot surface without the -0.5*R lower skirt so the viewer doesn't draw a 1500u vertical cliff around the rim
+        let rHeights: Float32Array = (this as any)._rHeights;
+        if (!rHeights || rHeights.length !== this.unk20.length) rHeights = (this as any)._rHeights = new Float32Array(this.unk20.length);
         // render: unk80080 = (cell, -R - 3R, cell), the origin at the grid's corner, 3R above the water's centre
         this.unk80080.set(cell, fr(-D.unk3C - R3), cell);
         this.origin.set(x0, ey, z0);
-        // makeHeightMap(unk80080.y): h * (24-bit depth / 2^24)
         const h = this.unk80080.y;
+        const farVal = fr(h * fr(0xFFFFFF * (1 / 16777216)));
+        (this as any)._far = farVal;
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+            let depth = (ey - top[i * n + j]) / depthRange;
+            if (!(depth >= 0) || depth > 1) depth = 1;
+            const v = Math.min(0xFFFFFF, Math.floor(depth * 0x1000000));
+            rHeights[i * 128 + j] = fr(h * fr(v * (1 / 16777216)));
+        }
+        if (G.showsCap && !D.unk65) {
+            const rad = fr(fr(unk800B0 * G.meshWidth) + capRadius(D)), cy = fr(thing.y + fr(0.5 * negR));
+            for (let i = 0; i < n; i++) {
+                const dx = x0 + (i + 0.5) * cell - thing.x;
+                for (let j = 0; j < n; j++) {
+                    const dz = z0 + (j + 0.5) * cell - thing.z;
+                    if (dx * dx + dz * dz <= rad * rad && cy > top[i * n + j]) top[i * n + j] = cy;
+                }
+            }
+        }
+        // makeHeightMap(unk80080.y): h * (24-bit depth / 2^24) — physics grid kept bit-identical to JP 1.0
         for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
             let depth = (ey - top[i * n + j]) / depthRange;
             if (!(depth >= 0) || depth > 1) depth = 1;   // nothing there / clipped: the far plane
@@ -458,10 +480,10 @@ export class BathWaterManager extends NameRef {
     }
     /** The mesh renderer's height grid for the viewer (null with the flat renderer / before the first one):
      *  heights[i * 128 + j] + origin.y is the surface over x = origin.x + (i + 0.5) * cell, z = origin.z + (j + 0.5) * cell, i, j < n. */
-    getHeightMap(): { n: number; cell: number; origin: V3; heights: Float32Array } | null {
+    getHeightMap(): { n: number; cell: number; origin: V3; heights: Float32Array; far: number } | null {
         const r = this.unk30;
         if (!this.unk24 || !(r instanceof MeshRenderer) || r.unk800AC < 1) return null;
-        return { n: r.unk800AC, cell: r.unk80080.x, origin: r.origin, heights: r.unk20 };
+        return { n: r.unk800AC, cell: r.unk80080.x, origin: r.origin, heights: (r as any)._rHeights || r.unk20, far: (r as any)._far ?? -Infinity };
     }
     /** For the viewer, with the flat renderer: the water's cap disc (its centre and radius, TBathtubData::getThing / the cap's radius), null before the tub's set up. */
     getCapDisc(): { center: V3; radius: number } | null {
@@ -508,7 +530,7 @@ export class BathWaterManager extends NameRef {
             if ((this.unk1C & 7) === 4 && D.unk64) {
                 const radius = this.unk14[1].dropRadius, rnd1 = this.unk10.get_float(-1, 1);
                 const p = calcOverflowPos(D, radius, rnd1);
-                if (p) this.unk20[1].addDrop(p, this.unk10.get_float(0, 10));
+                if (p) this.unk20[1].addDrop(p, this.unk10.get_float01());
             }
             // (MSD_SE_BS_KOOPA_FLOOD at unk20[0].unk78, volume unk84: not here)
         }

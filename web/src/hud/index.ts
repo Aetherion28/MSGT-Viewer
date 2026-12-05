@@ -151,6 +151,8 @@ export class GameHud {
         if (!g6) throw new Error('no data/game_6.szs');
         this.files = g6;
         this.common = (await read('data/common.szs')) || new Map();
+        const cmn2d = await read(localizedPath(fs, 'data/cmn2d.szs')).catch(() => null);
+        if (cmn2d) for (const [k, v] of cmn2d) this.common.set(k.startsWith('2d/') ? k : '2d/' + k, v);
         this.params = (await read('data/params.szs')) || new Map();
         // the system font (nlogo.szs's /font/standard_fontEx.bfn; common.szs's test font, a copy of it, else)
         const nlogo = (await read('data/nintendo.szs').catch(() => null)) || (await read('data/nlogo.szs').catch(() => null));
@@ -369,8 +371,8 @@ export class GameHud {
             const ev = w.events as { t: number; kind: string; data: any }[];
             while (st.evI < ev.length && seg.q0 + ev[st.evI].t * QF_PER_FRAME <= q) {
                 const e = ev[st.evI++];
-                if (e.kind === 'coinGet') st.coins = e.data && e.data.count ? e.data.count : st.coins + 1;
-                else if (e.kind === 'redCoinGet') st.red = e.data && e.data.count ? e.data.count : st.red + 1;
+                if (e.kind === 'coinGet') st.coins = typeof e.data?.count === 'number' ? e.data.count : st.coins + 1;
+                else if (e.kind === 'redCoinGet') st.red = typeof e.data?.count === 'number' ? e.data.count : st.red + 1;
                 else if (e.kind === 'blueCoinGet') st.blue++;
                 else if (e.kind === 'shineGet') { st.shines++; shineTaken = true; }
                 else if (e.kind === 'waterRecover') recover = true;

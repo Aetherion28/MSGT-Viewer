@@ -45,8 +45,8 @@ export interface AudioFrame {
  * (seconds). (The decomp's MSD_BGM_ names don't match the music: 0x0A is the Shine-get jingle,
  * 0x0C the miss, 0x28 the game over, as TMarDirector starts them.)
  */
-const JINGLES: Record<number, number> = { 0x8001000A: 7, 0x8001000C: 5, 0x80010028: 8, 0x80010024: 4, 0x80010025: 4, 0x8001002C: 4 };
-const BGM_NAMES: Record<string, number> = { MSD_BGM_FANFARE_CASINO: 0x80010024, MSD_BGM_FANFARE_RACE: 0x80010025, MSD_BGM_SHINE_APPEAR: 0x8001002C };
+const JINGLES: Record<number, number> = { 0x8001000A: 7, 0x8001000C: 5, 0x80010028: 8, 0x80010025: 4, 0x80010026: 4, 0x8001002D: 4 };
+const BGM_NAMES: Record<string, number> = { MSD_BGM_FANFARE_CASINO: 0x80010025, MSD_BGM_FANFARE_RACE: 0x80010026, MSD_BGM_SHINE_APPEAR: 0x8001002D };
 const QF_PER_SECOND = 120000 / 1001;
 /** a game frame (30 per second) in QF */
 const QF_PER_FRAME = QF_PER_SECOND / 30;
@@ -220,6 +220,7 @@ export class GameAudio {
                     const id = e.data ? (typeof e.data.id === 'number' ? e.data.id >>> 0 : BGM_NAMES[e.data.name]) : undefined;
                     if (id !== undefined && e.data.stay) {
                         // (music that takes over the stage's for the rest of it: a boss's)
+                        this.bgmStopped = null;
                         this.override = { id, seg: f.segKey, t0: f.t - (f.tick !== undefined && e.t !== undefined ? f.tick - e.t : 0) };
                         continue;
                     }

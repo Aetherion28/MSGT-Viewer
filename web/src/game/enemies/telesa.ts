@@ -391,7 +391,7 @@ export class Telesa extends WalkerEnemy {
     }
     setTypeNormal() { this.telesaType = TELESA_TYPE_NORMAL; this.fadeState = FADE_STATE_INVISIBLE; this.offLiveFlag(LF.HIDDEN); }
     setTypeLoop() { this.telesaType = TELESA_TYPE_LOOP; this.fadeState = FADE_STATE_FADE_IN; this.offLiveFlag(LF.HIDDEN); }
-    setTypeCanSee() { this.telesaType = TELESA_TYPE_CAN_SEE; this.fadeState = FADE_STATE_VISIBLE; this.offLiveFlag(LF.HIDDEN); this.lightType = LIGHT_TYPE_OBJECT; }
+    setTypeCanSee() { this.telesaType = TELESA_TYPE_CAN_SEE; this.fadeState = FADE_STATE_VISIBLE; this.fadeColor[3] = 0xFF; this.offLiveFlag(LF.HIDDEN); this.lightType = LIGHT_TYPE_OBJECT; }
     changeTevKColor() {
         const P = this.PT;
         switch (this.fadeState) {

@@ -394,7 +394,10 @@ export class BossEelTooth extends HitActor {
     constructor(public toothType: number, public owner: BossEel, jointName: string, file: string, name = 'めおとウナギの歯') {
         super(name);
         this.joint = owner.mactor!.jointIndex(jointName);
-        this.model = new PartModel(owner, file, () => !owner.checkLiveFlag(LF.DEAD | LF.HIDDEN) && this.hitPoints !== 0 && this.alpha !== 0);
+        this.model = new PartModel(owner, file, () => !owner.checkLiveFlag(LF.DEAD | LF.HIDDEN) && this.hitPoints !== 0);
+        const self = this;
+        Object.defineProperty(this.model, 'kColor0', { get: () => [255, 255, 255, self.alpha], configurable: true });
+        (this.model as any).kColor0AlphaOnly = true;
         const a = this.model.mactor;
         if (a) { a.setBckFromIndex(BCK_TOOTH); a.setFrameRate(0, ANM_BCK); }
         owner.world.extras.push(this.model);
@@ -812,8 +815,9 @@ export class BossEel extends SpineEnemy {
         if (this.forceEat_) return true;
         const m = this.anmMtx(this.mapCollisionJoints[0]), mp = this.world.mario.pos;
         const d = new V3(fr(mp.x - m[3]), fr(mp.y - m[7]), fr(mp.z - m[11]));
-        // (the squared distance against open amount x speed, as the game has it)
-        return fr(d.squared()) < fr(this.mouthOpenAmount * this.mouthOpenSpeed);
+        // (the squared distance against open amount x speed, matching MsVECMag2 in bosseel.cpp:1631)
+        const d2 = fr(fr(d.x * d.x) + fr(fr(d.y * d.y) + fr(d.z * d.z)));
+        return d2 < fr(this.mouthOpenAmount * this.mouthOpenSpeed);
     }
     generateBubble(p: V3) {
         const t = this.world.conductor.makeOneEnemyAppear(p, 'めおとウナギ涙マネージャー', 0) as BEelTears | null;
@@ -910,6 +914,7 @@ export class BossEel extends SpineEnemy {
             this.moveObject();
             // (MActor::calcAnm: the frame moves on and the joints are calculated, from the last root matrix)
             a.frameUpdate();
+            (this as any).renderBaseTR = this.baseTR.slice();
             this.calcJoints();
             this.calcRootMatrix();
             this.collideToMario();

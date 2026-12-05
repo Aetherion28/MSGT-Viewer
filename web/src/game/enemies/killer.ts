@@ -193,6 +193,12 @@ export class Killer extends FlyEnemy {
     /** unk1B8 the roll angle (drawing), unk20C the blast's scale to grow to */
     unk1B8 = 0; unk20C = 0;
     mactors: MActor[] = [];
+    mNoseColor = [0, 0, 0, 255]; mEyesColor = [0, 0, 0, 255]; mBodyColor = [0, 0, 0, 255]; mDownBodyColor = [0, 0, 0, 255];
+    get tevColors0(): Record<string, number[]> {
+        return this.mactor && this.mactor.model.endsWith('/' + MODEL_DOWN)
+            ? { _body1: this.mDownBodyColor, '0': this.mDownBodyColor }
+            : { _nosemat1: this.mNoseColor, _eyesmat1: this.mEyesColor, _body1: this.mBodyColor };
+    }
     get unk1B4(): any { return this.getSaveParam(); }
     constructor(w: World, name = 'キラー') { super(w, name); }
     init(m: any) {
@@ -288,10 +294,22 @@ export class Killer extends FlyEnemy {
         this.unk194 = this.unk19C.mSLNormalFlyGravityY;
         this.unk1A5 = 0;
         this.unk1A6 = 0;
-        if (rangeRand(0, 1) < fr(0.05)) this.unk1A6 = 1;   // (the gold one's colours)
+        this.mBodyColor = [0, 0, 0, 255]; this.mDownBodyColor = [0, 0, 0, 255];
+        this.mNoseColor = [0, 0, 0, 255]; this.mEyesColor = [0, 0, 0, 255];
+        if (rangeRand(0, 1) < fr(0.05)) {
+            this.unk1A6 = 1;
+            this.mBodyColor = [200, 185, 0, 255];
+            this.mDownBodyColor = [255, 225, 70, 255];
+        }
     }
-    /** setColorType: the gold one never homes (unk1A5); a homing one is purple (colours: drawing only) */
-    setColorType() { if (this.unk1A6) this.unk1A5 = 0; }
+    /** setColorType: the gold one never homes (unk1A5); a homing one is purple */
+    setColorType() {
+        if (this.unk1A6) this.unk1A5 = 0;
+        if (this.unk1A5) {
+            this.mBodyColor = [70, 20, 70, 255];
+            this.mDownBodyColor = [70, 20, 70, 255];
+        }
+    }
     bind() {
         super.bind();
         this.unk1A0++;
@@ -310,7 +328,33 @@ export class Killer extends FlyEnemy {
         if (this.isAirborne()) { this.world.sound(SE.EN_KILLER_FLY, this.pos, { hold: holdKey(this, 'fly') }); this.rot.x = MsClamp(this.rot.x, -25, 90); }
     }
     calcRootMatrix() {
-        // (TMarDirector flag 0xF: taken as never set; the colours: drawing only)
+        // TKiller::calcRootMatrix (killer.cpp:642-714): nose/eye/body TEVREG0 colours
+        const st = this.spine ? this.spine.time : 0;
+        if (this.isBckAnm(2)) {
+            if (this.unk1A6) { this.mNoseColor = [170, 140, 0, 255]; this.mEyesColor = [170, 140, 0, 255]; }
+            else { this.mNoseColor = [0, 0, 0, 255]; this.mEyesColor = [0, 0, 0, 255]; }
+        }
+        if (this.isBckAnm(3)) {
+            this.mNoseColor[1] = 0; this.mNoseColor[2] = 0; this.mEyesColor[0] = 0;
+            if (st % 10 < 5) { this.mNoseColor[0] = 0; this.mEyesColor[1] = 0; this.mEyesColor[2] = 0; }
+            if (this.unk1A6) this.mNoseColor = st % 10 < 5 ? [170, 140, 0, 255] : [180, 140, 150, 255];
+            if (this.unk1A5) {
+                if (st % 10 < 5) { this.mNoseColor = [200, 0, 0, 255]; this.mEyesColor[0] = 200; }
+                else this.mNoseColor = [70, 20, 70, 255];
+            }
+        }
+        if (this.isBckAnm(1)) {
+            this.mEyesColor = [0, 0, 0, 255]; this.mNoseColor[1] = 0; this.mNoseColor[2] = 0;
+            const wave = Math.abs(MsSin(fr(fr(360 * st) / 120)));
+            if (this.unk1A6) {
+                this.mBodyColor = [170, 140, 0, 255];
+                this.mNoseColor = [Math.trunc(10 * wave + 160) & 0xFF, Math.trunc(30 * wave + 140) & 0xFF, Math.trunc(150 * wave) & 0xFF, 255];
+            }
+            if (this.unk1A5) {
+                this.mBodyColor = [70, 20, 70, 255]; this.mDownBodyColor = [70, 20, 70, 255];
+                this.mNoseColor = [Math.trunc(130 * wave + 70) & 0xFF, Math.trunc(20 - 20 * wave) & 0xFF, Math.trunc(70 - 70 * wave) & 0xFF, 255];
+            }
+        }
         this.rot.x = MsClamp(this.rot.x, -25, 90);
         SpineEnemy.prototype.calcRootMatrix.call(this);
     }

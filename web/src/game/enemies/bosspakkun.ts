@@ -85,7 +85,7 @@ export class PolDrop extends HitActor {
         owner.world.addToGroup('敵グループ', this);
         this.ball = new PolModel(owner, 'pollut_ball.bmd', this);
         this.stamp = new PolModel(owner, 'pollut_ball_stamp.bmd', this);
-        owner.world.extras.push(this.ball, this.stamp);
+        owner.world.extras.push(this.ball);
     }
     drop() {
         this.unk80 = 2; this.unk6C.zero();
@@ -158,7 +158,7 @@ class PolModel extends SpineEnemy {
     perform() { }
     drawn() {
         if (this.shown) return this.shown();
-        const d = this.drop!; return d.unk80 === 1 ? this === d.ball : d.unk80 === 2 ? this === d.stamp : false;
+        const d = this.drop!; return d.unk80 === 1 && this === d.ball;
     }
 }
 

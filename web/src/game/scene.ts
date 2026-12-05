@@ -137,10 +137,10 @@ export class Stage {
         if (evt && evt.list) evt.list.forEach((it: any, i: number) => { const obj = w.search(it.unk14) as any; if (obj) { obj.eventId = i & 0xFFFF; it.unk28 = obj; } });
         // TMarDirector's talk mode and the message window (talk.ts): the NPCs entryNPC'd at their loadAfter
         if (this.player) installTalk(w, this.objects, files.scene('map/message.bmg'), files.common('2d/sys_message.bmg'));
-        // (the camera's loadAfter fireStartDemoCamera, held until the director is up: the coaster's stage 1 demo)
-        if (this.player && this.player.simCamera && (this.player.simCamera as any).fireDeferredDemo) (this.player.simCamera as any).fireDeferredDemo();
         // the camera's demos (TCameraBck: the stage intro's and the director's demo queue's, with their views)
         if (this.player && this.player.simCamera) (this.player.simCamera as any).bckSource = (name: string) => cameraBck(w, name);
+        // (the camera's loadAfter fireStartDemoCamera, held until the director is up: the coaster's stage 1 demo)
+        if (this.player && this.player.simCamera && (this.player.simCamera as any).fireDeferredDemo) (this.player.simCamera as any).fireDeferredDemo();
         for (const gw of w.graphs.values()) { gw.initGoalIndex(new V3()); gw.attachToGround(w); }
         w.conductor.init();
         if (this.player && intro && !intro.fromLoad) this.leadFrame();

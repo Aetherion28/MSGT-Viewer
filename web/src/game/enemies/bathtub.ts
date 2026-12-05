@@ -268,6 +268,12 @@ export class BathtubKiller extends SmallEnemy {
     /** it hit Mario (Bowser Jr's checkNerveKillerHit reads it) */
     mHitMario = 0;
     mactors: MActor[] = [];
+    mBodyColor = [0, 0, 0, 0]; mNoseColor = [0, 0, 0, 0]; mEyesColor = [0, 0, 0, 0]; mBaseColor = [0, 0, 0, 0];
+    get tevColors0(): Record<string, number[]> {
+        return this.mactor && this.mactor.model.endsWith('/' + MODEL_DOWN)
+            ? { '0': this.mBaseColor }
+            : { _nosemat1: this.mNoseColor, _eyesmat1: this.mEyesColor, _body1: this.mBodyColor };
+    }
     constructor(w: World, name = 'バスタブキラー') { super(w, name); }
     get KP(): KillerParams { return this.getSaveParam(); }
     /** what Bowser Jr's submarine reads when it lobs a Bullet Bill (makeKillerVelocity) */
@@ -302,9 +308,16 @@ export class BathtubKiller extends SmallEnemy {
         this.vel.set(0, 0, 0);
         this.mAcceleration.set(0, 0, 0);
         this.mHitMario = 0; this.mSmokeCounter = 0;
-        if (this.mKillerType === KILLER_SHINE) this.mPersonality.makeShine(P);
-        else if (this.mKillerType === KILLER_FAST) this.mPersonality.makeFast(P);
-        else this.mPersonality.makeNormal(P);
+        if (this.mKillerType === KILLER_SHINE) {
+            this.mBodyColor = [50, 70, 160, 0]; this.mNoseColor = [50, 70, 160, 0];
+            this.mEyesColor = [50, 70, 160, 0]; this.mBaseColor = [50, 70, 160, 0];
+            this.mPersonality.makeShine(P);
+        } else {
+            this.mBodyColor = [0, 0, 0, 0]; this.mNoseColor = [0, 0, 0, 0];
+            this.mEyesColor = [0, 0, 0, 0]; this.mBaseColor = [0, 0, 0, 0];
+            if (this.mKillerType === KILLER_FAST) this.mPersonality.makeFast(P);
+            else this.mPersonality.makeNormal(P);
+        }
         this.mColorPhase = 0;
         this.mColorChangeRate = P.mSLColorChangeRateDelta;
         this.mLifetimeTimer = this.mPersonality.mDeadPeriod;
@@ -369,7 +382,13 @@ export class BathtubKiller extends SmallEnemy {
             if (!this.world.isInArea(this.pos.x, this.pos.z)) this.killBathtubKiller();
             if (this.mBathtub && this.mBathtub.unk29A) this.killBathtubKiller();
         }
-        // (CUE_CALC_ANIM: the nose colour, the smoke every mSLSmokeInterval, the fly sound)
+        if ((cue & 0x2) && !this.checkLiveFlag(LF.DEAD) && this.mKillerType === KILLER_FAST) {
+            // TBathtubKiller::makeNoseColor (BathtubKiller.cpp:393-407)
+            this.mColorPhase = fr(this.mColorPhase + this.mColorChangeRate);
+            if (this.mColorPhase > 1) { this.mColorPhase = 1; this.mColorChangeRate = -this.KP.mSLColorChangeRateDelta; }
+            if (this.mColorPhase < 0) { this.mColorPhase = 0; this.mColorChangeRate = this.KP.mSLColorChangeRateDelta; }
+            this.mNoseColor[0] = Math.trunc(fr(255 * this.mColorPhase)) & 0xFF;
+        }
     }
     getBathtubY() { return this.mBathtub ? this.mBathtub.getRootJointMtx()[7] : 0; }
     /** makeInitialVelocity: launched along v (at most mSLFlyingSpeedMax), nose turned to it */

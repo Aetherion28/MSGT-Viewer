@@ -1,7 +1,7 @@
 // Service worker: keeps the viewer's own files so the installed app opens offline. Made by build.mjs
 // (the file list and version are filled in); it caches only this site's files, never the game or the
 // shared ghosts, and the page's disc copy lives in the browser's own storage as before.
-const VERSION = '91eb7984e56d';
+const VERSION = '44fd0a2832cb';
 const CACHE = 'ghostViewer-' + VERSION;
 const FILES = [
  "./",

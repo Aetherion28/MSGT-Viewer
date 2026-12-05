@@ -23,15 +23,15 @@ for (const m of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/
 const legacy = readdirSync(join(web, 'legacy')).filter((f) => f.endsWith('.js') && f !== 'mp4-muxer.js').map((f) => join(web, 'legacy', f));
 writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
     compilerOptions: { allowJs: true, checkJs: true, noEmit: true, target: 'ES2022', lib: ['ES2023', 'DOM', 'DOM.Iterable'], strict: false, noImplicitAny: false, skipLibCheck: true, types: [] },
-    include: [join(dir, '*.js'), ...legacy],
+    include: [join(dir, '*.js').replace(/\\/g, '/'), ...legacy.map((p) => p.replace(/\\/g, '/'))],
 }));
 let out = '';
-try { out = execFileSync(join(web, 'node_modules/.bin/tsc'), ['-p', join(dir, 'tsconfig.json')], { encoding: 'utf8', maxBuffer: 1 << 26 }); }
+try { out = execFileSync(process.execPath, [join(web, 'node_modules/typescript/bin/tsc'), '-p', join(dir, 'tsconfig.json')], { encoding: 'utf8', maxBuffer: 1 << 26 }); }
 catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
 const bad = [];
-for (const l of out.split('\n')) {
+for (const l of out.split(/\r?\n/)) {
     const m = l.match(/^(.*?)\((\d+),\d+\): error TS(?:2304|2552): Cannot find name '([^']+)'/);
-    if (m && !PROVIDED.has(m[3])) bad.push(`${m[1].replace(/^.*viewer_html_\d+\.js$/, 'viewer.html').replace(web + '/', '')}:${m[2]}: ${m[3]} is not defined`);
+    if (m && !PROVIDED.has(m[3])) bad.push(`${m[1].replace(/\\/g, '/').replace(/^.*viewer_html_\d+\.js$/, 'viewer.html').replace(web.replace(/\\/g, '/') + '/', '')}:${m[2]}: ${m[3]} is not defined`);
 }
 if (bad.length) { console.log(bad.join('\n')); console.log('\nDefine it, or add it to PROVIDED in tools/ci/pagescript.mjs if another script provides it.'); process.exit(1); }
 console.log(`page script: ${n} inline scripts and ${legacy.length} legacy files, no undefined names`);

@@ -21,7 +21,7 @@
 import { rumbleStart } from '../rumble.js';
 import { marioTouchGround4cm } from '../mapobj/lib.js';
 import { V } from '../version.js';
-import { fr, V3, Mtx, mtx, MsWrap, MsClamp, MsAngleDiff, MsGetRotFromZaxis, MsGetRotFromZaxisY, MsMtxSetXYZRPH, MsSin, MsCos, MsRandF, matan, frsqrte, JMASSin, JMASCos, jgNormalize } from '../math.js';
+import { fr, s16, V3, Mtx, mtx, MsWrap, MsClamp, MsAngleDiff, MsGetRotFromZaxis, MsGetRotFromZaxisY, MsMtxSetXYZRPH, MsSin, MsCos, MsRandF, matan, frsqrte, JMASSin, JMASCos, jgNormalize } from '../math.js';
 import { vLen } from '../vecops.js';
 import { World, Stream, NameRef, HitActor, TakeActor, LiveActor, LiveManager, SpineEnemy, EnemyManager, PathNode, MActor, LF, HF, HC, MSG, ANM_BCK, ANM_BTP, ANM_BTK, CUE_MOVE, CUE_CALC_ANIM, CUE_ENTRY, nerve, Spine, readParams, SPINE_PARAMS, PSchema, ANM_FRAME_RATE } from '../engine.js';
 import { AT } from '../actortypes.js';
@@ -89,6 +89,7 @@ function calcJumpVelocityXZ(to: V3, from: V3, sp: number, g: number) {
 /** A model of the boss's keeper the viewer draws (the tentacles, the cork, the shots): its own matrices */
 export class BGModel extends LiveActor {
     shown = false;
+    noCullWhole = true;
     joints: mat4[] | null = null;
     locals: mat4[] = [];
     constructor(w: World, m: MActor | null) { super(w, 'bgeso'); this.mactor = m; w.extras.push(this); }
@@ -99,12 +100,13 @@ export class BGModel extends LiveActor {
         this.joints = world;
         const sk = this.mactor ? Skeleton.of(this.mactor.data.files.scene(this.mactor.model)) : null;
         if (!sk) return;
+        if (world[0]) { this.baseTR[3] = world[0][12]; this.baseTR[7] = world[0][13]; this.baseTR[11] = world[0][14]; }
         const root = colMajor(this.baseTR), inv = mat4.create();
         for (const j of sk.order) {
             const p = sk.parent[j];
-            mat4.invert(inv, p >= 0 ? world[p] : root);
             this.locals[j] = this.locals[j] || mat4.create();
-            mat4.mul(this.locals[j], inv, world[j]);
+            if (mat4.invert(inv, p >= 0 ? world[p] : root)) mat4.mul(this.locals[j], inv, world[j]);
+            else mat4.identity(this.locals[j]);
         }
     }
 }
@@ -337,9 +339,9 @@ export class BGTakeHit extends TakeActor {
         n.x = xz.x; n.z = xz.z;
         const d = V3.sub(n, t.owner.pos).fround();
         if (len(d) > t.TP.mTotalLenLimit) {
-            const m = w.mario as any, yaw = m.mIntendedYaw || 0, mag = m.mIntendedMag || 0;
+            const m = w.mario as any, yaw = s16(m.mIntendedYaw || 0), mag = m.mIntendedMag || 0;
             const r = fr(mag * t.owner.BP.mSLTentacleStretch);
-            this.unk74 = new V3(fr(r * JMASSin(Math.trunc(fr(yaw * fr(65536 / 360))))), 0, fr(r * JMASCos(Math.trunc(fr(yaw * fr(65536 / 360))))));
+            this.unk74 = new V3(fr(r * JMASSin(yaw)), 0, fr(r * JMASCos(yaw)));
             const back = V3.sub(t.owner.pos, n).fround();
             if (back.dot(this.unk74) < 0) t.incDamage();
             t.lastNode().pos.set(n);
@@ -859,6 +861,9 @@ export class BossGesso extends SpineEnemy {
     rows: number[][] = [];
     get BP(): any { return this.getSaveParam(); }
     get tevColor0() { return null; }
+    get kColor0() { return this.unk190; }
+    kColor0MaterialIndex = 0;
+    drawn() { return super.drawn() && this.mAttackMode !== ASTATE_UNK6; }
     constructor(w: World, name = 'ボスゲッソー') {
         super(w, name);
         this.binder = { bind: (a: LiveActor) => bgBind(a as BossGesso) } as any;

@@ -13,15 +13,16 @@
 // THino2Mask's drawing (only its hit count is kept), THino2MtxCalc's animation blending and foot
 // IK and the head callback's scaling (the joints are the plain BCK's).
 
-import { fr, V3, MsWrap, MsAngleDiff, MsGetRotFromZaxisY, MsClamp, MsRandF, rand } from '../math.js';
-import { World, SpineEnemy, EnemyManager, HitActor, LF, HF, HC, MSG, ANM_BCK, nerve, Spine, Stream, Params, PSchema, SPINE_PARAMS, LiveManager } from '../engine.js';
+import { fr, V3, Mtx, mtx, MsMtxSetRotRPH, MsWrap, MsAngleDiff, MsGetRotFromZaxisY, MsClamp, MsRandF, rand } from '../math.js';
+import { World, SpineEnemy, EnemyManager, HitActor, LiveActor, MActor, LF, HF, HC, MSG, ANM_BCK, ANM_BTP, nerve, Spine, Stream, Params, PSchema, SPINE_PARAMS, LiveManager } from '../engine.js';
 import { AT } from '../actortypes.js';
 import { register } from '../scene.js';
 import { Walker } from './walker.js';
 import { mapObjGlobals } from '../mapobj/base.js';
-import { sendToMario } from '../mapobj/lib.js';
+import { sendToMario, MTXConcat } from '../mapobj/lib.js';
 import type { WaterHitActor } from '../water.js';
-import type { mat4 } from 'gl-matrix';
+import { mat4 } from 'gl-matrix';
+import { Skeleton } from '../skeleton.js';
 import { SE } from '../soundids.js';
 import { holdKey } from '../sound.js';
 
@@ -89,12 +90,80 @@ export class Hino2Hit extends HitActor {
 /** THino2Mask: level 2's mask (unk4: 1 worn, 2 flying off, 0 gone; unkC its hits, the BTP frame) */
 class Hino2Mask {
     unk4 = 1; unk8 = 0; unkC = 0;
-    constructor(public unk0: Hinokuri2) { }
-    reset() { this.unk4 = 2; this.unk8 = 0; }
-    /** perform's CUE_CALC_ANIM count of the flying pieces (their matrices aren't kept) */
+    unk10: MActor | null = null; unk14: MActor | null = null; unk18: MActor | null = null;
+    unk1C = new V3(); unk28 = new V3(); unk34 = new V3(); unk40 = new V3();
+    unk4C: Mtx = mtx();
+    private act10: LiveActor | null = null;
+    private act14: LiveActor | null = null;
+    private act18: LiveActor | null = null;
+    constructor(public unk0: Hinokuri2) {
+        const w = unk0.world, mgr = unk0.manager;
+        const make = (file: string, name: string, vis: () => boolean): [MActor | null, LiveActor | null] => {
+            if (!mgr) return [null, null];
+            const path = (mgr.folder() + '/' + file).toLowerCase();
+            if (!w.files.scene(path)) return [null, null];
+            const ma = new MActor(path, mgr.getMActorAnmData());
+            const a = new LiveActor(w, name);
+            a.mactor = ma;
+            a.scale.set(1, 1, 1);
+            a.drawn = () => !unk0.checkLiveFlag(LF.DEAD | LF.CLIPPED_OUT) && vis();
+            w.extras.push(a);
+            return [ma, a];
+        };
+        [this.unk10, this.act10] = make('hinokuri2_mask_model.bmd', 'hino2_mask', () => unk0.mLevel === 2 && this.unk4 === 1);
+        const splitVis = () => this.unk4 === 2 && !(this.unk8 > 60 && (this.unk8 % 6) >= 3);
+        [this.unk14, this.act14] = make('hinokuri2_mask_model_l.bmd', 'hino2_mask_l', splitVis);
+        [this.unk18, this.act18] = make('hinokuri2_mask_model_r.bmd', 'hino2_mask_r', splitVis);
+        if (this.unk10) this.unk10.setAnimation('hinokuri2_clack', ANM_BTP);
+    }
+    setMatrix(m: mat4 | null) {
+        if (!m || this.unk4 === 2) return;
+        const d = this.unk4C;
+        d[0] = m[0]; d[1] = m[4]; d[2] = m[8]; d[3] = m[12];
+        d[4] = m[1]; d[5] = m[5]; d[6] = m[9]; d[7] = m[13];
+        d[8] = m[2]; d[9] = m[6]; d[10] = m[10]; d[11] = m[14];
+    }
+    reset() {
+        this.unk4 = 2; this.unk8 = 0;
+        this.unk1C.zero(); this.unk28.zero();
+        this.unk34.set(0, 0, -5); this.unk40.set(0, 0, 5);
+    }
+    /** THino2Mask::perform (hinokuri2.cpp:308-372) */
     perform(cue: number) {
-        if (this.unk4 === 0 || this.unk4 === 1) return;
-        if (cue & 0x2) { if (this.unk8 > 240) { this.unk4 = 0; return; } ++this.unk8; }
+        if (this.unk4 === 0) return;
+        if (this.unk4 === 1) {
+            if (cue & 0x2) {
+                if (this.act10) this.act10.baseTR.set(this.unk4C);
+                const ctrl = this.unk10 ? this.unk10.getFrameCtrl(ANM_BTP) : null;
+                if (ctrl) { ctrl.frame = this.unkC; ctrl.rate = 0; }
+                if (this.unk10) this.unk10.frameUpdate();
+            }
+            return;
+        }
+        if (cue & 0x2) {
+            if (this.unk8 > 240) { this.unk4 = 0; return; }
+            const g = this.unk0.P.mSLGravityY;
+            this.unk40.x = fr(this.unk40.x - g);
+            this.unk34.x = fr(this.unk34.x - g);
+            this.unk28.add(this.unk40);
+            this.unk1C.add(this.unk34);
+            ++this.unk8;
+            const tr = mtx(), rot = mtx();
+            if (this.act14) {
+                tr.set([1, 0, 0, this.unk28.x, 0, 1, 0, this.unk28.y, 0, 0, 1, this.unk28.z]);
+                MsMtxSetRotRPH(rot, 0, fr(360 - this.unk8), 0);
+                MTXConcat(this.unk4C, tr, tr);
+                MTXConcat(tr, rot, this.act14.baseTR);
+                if (this.unk14) this.unk14.frameUpdate();
+            }
+            if (this.act18) {
+                tr.set([1, 0, 0, this.unk1C.x, 0, 1, 0, this.unk1C.y, 0, 0, 1, this.unk1C.z]);
+                MsMtxSetRotRPH(rot, 0, this.unk8, 0);
+                MTXConcat(this.unk4C, tr, tr);
+                MTXConcat(tr, rot, this.act18.baseTR);
+                if (this.unk18) this.unk18.frameUpdate();
+            }
+        }
     }
 }
 
@@ -107,6 +176,9 @@ export class Hinokuri2 extends SpineEnemy {
     unk1A4: Hino2Mask | null = null; mLevel = 0;
     /** the model's joints as the last calc left them */
     joints: mat4[] | null = null;
+    locals: mat4[] = [];
+    /** shapes 2, 3, 4 are visible only at mLevel === 1 (hinokuri2.cpp:989-998) */
+    get shapeVisible(): Record<number, boolean> { const v = this.mLevel === 1; return { 2: v, 3: v, 4: v }; }
     get P(): Hino2Params { return this.getSaveParam(); }
     constructor(w: World, name = 'ヒノクリ２') {
         super(w, name);
@@ -259,7 +331,7 @@ export class Hinokuri2 extends SpineEnemy {
         }
         if (sender.isActorType(AT.WOOD_BARREL)) {
             if (this.jointIdxMessageCameFrom !== 0x13) return true;
-            this.maskHit();   // (else the mask plays its damage BCK, 0xF)
+            if (!this.maskHit() && this.unk1A4?.unk10) this.unk1A4.unk10.setBckFromIndex(0xF);
             return true;
         }
         return false;
@@ -309,10 +381,32 @@ export class Hinokuri2 extends SpineEnemy {
         if (cue & 0x2) {
             this.calcRootMatrix();
             this.mactor!.frameUpdate();
-            if (!this.checkLiveFlag(LF.DEAD | LF.CLIPPED_OUT)) this.joints = this.mactor!.anmMtxAll(this.baseTR, this.scale);
+            if (!this.checkLiveFlag(LF.DEAD | LF.CLIPPED_OUT)) {
+                const a = this.mactor!;
+                this.joints = a.anmMtxAll(this.baseTR, this.scale, (j, w) => {
+                    if (j !== 0x17) return;
+                    mat4.rotateY(w, w, this.unk198 * (Math.PI / 180));
+                    if (this.mLevel === 1) mat4.scale(w, w, [this.unk194, this.unk194, this.unk194]);
+                });
+                const sk = Skeleton.of(a.data.files.scene(a.model));
+                if (sk && this.joints) {
+                    const B = this.baseTR, sc = this.scale;
+                    const root = mat4.fromValues(B[0] * sc.x, B[4] * sc.x, B[8] * sc.x, 0, B[1] * sc.y, B[5] * sc.y, B[9] * sc.y, 0, B[2] * sc.z, B[6] * sc.z, B[10] * sc.z, 0, B[3], B[7], B[11], 1);
+                    const inv = mat4.create();
+                    for (const j of sk.order) {
+                        const p = sk.parent[j], P = p >= 0 ? this.joints[p] : root;
+                        this.locals[j] = this.locals[j] || mat4.create();
+                        if (mat4.invert(inv, P)) mat4.mul(this.locals[j], inv, this.joints[j]);
+                        else mat4.identity(this.locals[j]);
+                    }
+                }
+            }
         } else super.perform(cue);
         if (!this.checkLiveFlag(LF.DEAD | LF.CLIPPED_OUT)) {
-            if (this.mLevel === 2 || this.unk1A4!.unk4 === 2) this.unk1A4!.perform(cue);
+            if (this.mLevel === 2 || this.unk1A4!.unk4 === 2) {
+                if (cue & 0x2) this.unk1A4!.setMatrix(this.joints ? this.joints[0x17] || null : null);
+                this.unk1A4!.perform(cue);
+            }
         }
     }
 }

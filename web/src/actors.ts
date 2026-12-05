@@ -56,25 +56,47 @@ function npcColour(m: J3DModelInstanceSimple, cc: any, idx: number) {
 // (SMS_ChangeTextureAll in NpcManager.cpp; the goop texture also on Mario, MarioDraw.cpp).
 const TEXTURE_SWAPS: [string, string][] = [
     ['H_ma_rak_dummy', 'map/pollution/h_ma_rak.bti'],
+    ['Q_kepper_dummy_128IA4', 'map/pollution/h_ma_rak.bti'],
+    ['Q_gene_dummy_I4', 'map/pollution/h_ma_rak.bti'],
     ['I_mom_mino_dummyI4', 'montemcommon/i_mom_mino_rgba.bti'],
     ['I_mow_mino_dummyI4', 'montewcommon/i_mow_mino_rgba.bti'],
     ['J_jellyFish_dummy', 'marejellyfish/j_kurage.bti'],
 ];
+// Boos and King Boo bind H_ma_rak_dummy to the indirect screen-refraction copy, NOT pollution goop.
+const INDIRECT_H_MA_RAK = /(^|\/)(btelesa|btelesa_osenbubbles_ind|telesa)\.bmd$/i;
 const btiCache = new WeakMap<RARC.JKRArchive, Map<string, BTIData | null>>();
-export function swapTextures(device: GfxDevice, cache: GfxRenderCache, arc: RARC.JKRArchive, models: J3DModelInstanceSimple[]) {
+function cachedBti(device: GfxDevice, cache: GfxRenderCache, arc: RARC.JKRArchive, path: string, label: string): BTIData | null {
     let c = btiCache.get(arc);
     if (!c) { c = new Map(); btiCache.set(arc, c); }
+    let d = c.get(path);
+    if (d === undefined) {
+        const f = arc.findFileData(path);
+        d = f ? new BTIData(device, cache, BTI.parse(f, label).texture) : null;
+        c.set(path, d);
+    }
+    return d;
+}
+export function swapSampler(device: GfxDevice, cache: GfxRenderCache, arc: RARC.JKRArchive, m: J3DModelInstanceSimple, samplerName: string, path: string) {
+    const d = cachedBti(device, cache, arc, path, samplerName);
+    if (!d) return;
+    const ss = (m.modelMaterialData.tex1Data ?? m.tex1Data).tex1.samplers;
+    for (let i = 0; i < ss.length; i++) if (ss[i].name === samplerName) d.fillTextureMapping(m.materialInstanceState.textureMappings[i]);
+}
+export function destroySwappedTextures(device: GfxDevice, arc: RARC.JKRArchive) {
+    const c = btiCache.get(arc);
+    if (!c) return;
+    for (const d of c.values()) if (d) d.destroy(device);
+    c.clear();
+    btiCache.delete(arc);
+}
+export function swapTextures(device: GfxDevice, cache: GfxRenderCache, arc: RARC.JKRArchive, models: J3DModelInstanceSimple[]) {
     for (const [name, path] of TEXTURE_SWAPS) {
-        let d = c.get(path);
-        if (d === undefined) {
-            const f = arc.findFileData(path);
-            d = f ? new BTIData(device, cache, BTI.parse(f, name).texture) : null;
-            c.set(path, d);
-        }
+        const d = cachedBti(device, cache, arc, path, name);
         if (!d) continue;
         // every sampler of that name (a model can hold several: getTextureMappingReference finds only the first)
         for (const m of models) {
-            const ss = m.tex1Data.tex1.samplers;
+            if (name === 'H_ma_rak_dummy' && INDIRECT_H_MA_RAK.test(m.name || '')) continue;
+            const ss = (m.modelMaterialData.tex1Data ?? m.tex1Data).tex1.samplers;
             for (let i = 0; i < ss.length; i++) if (ss[i].name === name) d.fillTextureMapping(m.materialInstanceState.textureMappings[i]);
         }
     }
@@ -122,12 +144,12 @@ const TYPE_FOLDERS: Record<string, string> = {
     BombHei: 'bombhei', Cannon: 'cannon', RaccoonDog: 'raccoondog', NPCRaccoonDog: 'raccoondog', Gesso: 'mamegesso', LandGesso: 'rikugesso',
     BossGesso: 'bgeso', PoiHana: 'poihana', PoiHanaRed: 'poihana', SleepPoiHana: 'poihana', StayPakkun: 'pakkun', Pakkun: 'pakkun',
     HanaSambo: 'sambohead', Yumbo: 'sambohead', ElecNokonoko: 'dennoko', Telesa: 'telesa', LoopTelesa: 'telesa', BoxTelesa: 'telesa',
-    MarioModokiTelesa: 'telesa', BossTelesa: 'telesa', FishoidA: 'fish', FishoidB: 'fish', FishoidC: 'fish', FishoidD: 'fish',
+    MarioModokiTelesa: 'telesa', BossTelesa: 'btelesa', FishoidA: 'fish', FishoidB: 'fish', FishoidC: 'fish', FishoidD: 'fish',
     ButterflyA: 'butterfly', ButterflyB: 'butterfly', ButterflyC: 'butterfly', NPCBoard: 'boardnpc', NPCKinopio: 'kinopio',
     NPCKinojii: 'kinojii', NPCPeach: 'peach', Amenbo: 'amenbo', HamuKuri: 'hamukuri', Hamukuri: 'hamukuri', HaneHamuKuri: 'hanekuri',
     HaneHamuKuri2: 'hanekuri', DoroHaneKuri: 'hanekuri', KageMario: 'kagemario', Kazekun: 'kazekun', Manta: 'manta', FireWanwan: 'firewanwan',
     BossWanwan: 'bwanwan', BeeHive: 'beehive', Kugu: 'kug', Aminoko: 'aminoko', GateKeeper: 'gatekeeper', OrangeSeal: 'seal',
-    BossPakkun: 'kbosspakkun', Gorogoro: 'gorogoro',
+    BossPakkun: 'bosspakkun', KBossPakkun: 'kbosspakkun', Gorogoro: 'gorogoro',
 };
 const PREFERRED_FILES: Record<string, string> = {
     poihana: 'default.bmd', sambohead: 'sambohead.bmd', telesa: 'telesa.bmd', mamegesso: 'default.bmd', rikugesso: 'geso_model1.bmd',

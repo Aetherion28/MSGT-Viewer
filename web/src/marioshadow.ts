@@ -36,9 +36,9 @@ import * as Viewer from '../noclip/viewer.js';
 import { IGNORE_WATER_SURFACE } from './game/collision.js';
 import { matan, MsMtxSetTRS, mtx } from './game/math.js';
 
-/** sort layers, after the opaque models and before the manta shadow's (0x7A..) */
-const L_CLEAR = 0x70, L_BACK = 0x71, L_FRONT = 0x72, L_DOUBLE1 = 0x73, L_DOUBLE2 = 0x74, L_TIMES_A = 0x75, L_MUL = 0x76, L_ADD = 0x77, L_RESTORE = 0x78;
-const STEP = 0.25;
+/** sort layers, after opaque models (0x20) and before translucent (0x80): 4/255 step holds 63 overlaps without clamping */
+const L_CLEAR = 0x6A, L_BACK = 0x6B, L_FRONT = 0x6C, L_DOUBLE0 = 0x6D, DOUBLE_PASSES = 6, L_TIMES_A = 0x73, L_MUL = 0x74, L_ADD = 0x75, L_RESTORE = 0x76;
+const STEP = 4 / 255;
 
 /** ma_mdl1's joints of kind 1 (TMBindShadowBody: all used for Mario) and their first children */
 const MARIO_PARTS: [number, number][] = [[2, 3], [3, 4], [4, 5], [6, 7], [8, 9], [9, 10], [11, 12], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19], [20, 21], [22, 23], [23, 24], [24, 25], [26, 27]];
@@ -308,11 +308,12 @@ export class MarioShadow {
             for (const i of [2, 1, 0, 3, 2, 0, 4, 3, 0]) P(i, true);
             for (const i of [0, 1, 2, 0, 2, 3, 0, 3, 4]) P(i, false);
             dd.end();
-            dd.begin(GX.Command.DRAW_TRIANGLES, 60);
+            // Single outward-consistent GX CW-front winding matching top cap [2,1,0] and bottom cap [0,1,2]
+            // (emitting both windings canceled +STEP and -STEP on every side wall).
+            dd.begin(GX.Command.DRAW_TRIANGLES, 30);
             for (let a = 0; a < 5; a++) {
                 const b = (a + 1) % 5;
                 P(a, true); P(b, true); P(b, false); P(b, false); P(a, false); P(a, true);
-                P(b, true); P(a, true); P(b, false); P(b, false); P(a, true); P(a, false);
             }
             dd.end();
         }
@@ -320,7 +321,7 @@ export class MarioShadow {
         for (const back of [true, false]) {
             const inst = rim.newRenderInst();
             dd.setOnRenderInst(inst);
-            inst.sortKey = makeSortKey(back ? L_BACK : L_FRONT);
+            inst.sortKey = makeSortKey((back ? L_BACK : L_FRONT) as any);
             const h = back ? this.mats.prismBack : this.mats.prismFront;
             h.setOnRenderInst(rim.gfxRenderCache, inst);
             colorFromRGBA(this.mp.u_Color[ColorKind.MAT0], 0, 0, 0, STEP);
@@ -356,8 +357,7 @@ export class MarioShadow {
         this.dd.endDraw(rim);
         const [r, g, b, a] = this.color;
         this.quad(rim, this.mats.set, L_CLEAR, [0, 0, 0, 0]);
-        this.quad(rim, this.mats.double, L_DOUBLE1, [0, 0, 0, 1]);
-        this.quad(rim, this.mats.double, L_DOUBLE2, [0, 0, 0, 1]);
+        for (let i = 0; i < DOUBLE_PASSES; i++) this.quad(rim, this.mats.double, L_DOUBLE0 + i, [0, 0, 0, 1]);
         this.quad(rim, this.mats.times, L_TIMES_A, [0, 0, 0, a / 255]);
         this.quad(rim, this.mats.mul, L_MUL, [0, 0, 0, 0]);
         this.quad(rim, this.mats.add, L_ADD, [r / 255, g / 255, b / 255, 0]);

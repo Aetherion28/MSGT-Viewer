@@ -230,7 +230,14 @@ export abstract class BHPartsBase extends LiveActor {
     }
     abstract setAnm_(anm: number, blend: boolean): boolean;
     perform() { }
-    drawn() { return !this.owner.checkLiveFlag(LF.DEAD | LF.UNK200); }
+    drawn() { return !this.owner.checkLiveFlag(LF.DEAD | LF.UNK200 | LF.UNK40000); }
+    requestShadow() {
+        if (!this.drawn()) return null;
+        if (this.owner.spine && this.owner.spine.current === BHNerves.dead && this.owner.spine.time > 200) return null;
+        const r = this.scaledBodyRadius;
+        if (!(r > 0)) return null;
+        return { pos: this.center(), rx: r, rz: r, rotY: 0, type: 0, needsGroundCheck: true, force: true, actorType: this.actorType };
+    }
     get isBody() { return this.actorType === (AT.BOSS_UNK15 | 0); }
     sk() { const a = this.mactor; return a ? Skeleton.of(a.data.files.scene(a.model)) : null; }
     jointIdx(name: string) { const s = this.sk(); return s ? s.index(name) : -1; }
@@ -454,7 +461,7 @@ class BHSandPillar extends LiveActor {
         this.offLiveFlag(LF.ENABLE_CLIPPING);
     }
     perform() { }
-    drawn() { return this.owner.checkLiveFlag(LF.UNK10000) && !this.owner.checkLiveFlag(LF.DEAD); }
+    drawn() { return this.owner.checkLiveFlag(LF.UNK10000) && !this.owner.checkLiveFlag(LF.DEAD | LF.UNK40000); }
 }
 
 // ---------------------------------------------------------------- the manager and the boss

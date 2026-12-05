@@ -160,7 +160,7 @@ export class TailRubber {
 /** TFireWanwanTailNode: one link of the tail (wanwanTail.bmd), drawn by the viewer (world.extras). */
 export class FireWanwanTailNode extends LiveActor {
     /** its tail_null1 joint's matrix (setBarAnmMtx: the next link's place, so the link stretches to it) */
-    barMtx: Mtx = mtx();
+    barMtx: Mtx | null = null;
     unk10 = 0;
     constructor(public owner: FireWanwan) {
         super(owner.world, 'wanwanTail.bmd');
@@ -171,7 +171,7 @@ export class FireWanwanTailNode extends LiveActor {
     get tevColor0() { return this.owner.tail ? this.owner.tail.unkBC.cur : cBodyColorOnFire; }
     /** (its material 0: SMS_InitPacket_OneTevColor(model, 0, GX_TEVREG0, ...)) */
     tevColorMaterialIndex = 0;
-    setBarAnmMtx(m: Mtx) { this.barMtx.set(m); }
+    setBarAnmMtx(m: Mtx) { if (!this.barMtx) this.barMtx = mtx(); this.barMtx.set(m); }
     performNode(cue: number, p: V3, dir: V3) {
         if (cue & CUE_CALC_ANIM) {
             const x = setLength(new V3().cross(new V3(0, 1, 0), dir), 1);
@@ -211,7 +211,7 @@ export class FireWanwanTailHit extends TakeActor {
         (this.owner.manager as FireWanwanManager).unk64 = 1;
         this.curTailLength = this.rubber.getLength();
         this.prevTailLength = this.curTailLength;
-        this.moveRequest(this.pos);
+        this.moveRequest(a.pos);
     }
     behaveApart() {
         this.rubber.fixTail = false;
@@ -276,10 +276,9 @@ export class FireWanwanTailHit extends TakeActor {
             const d = i === 4 ? new V3(0, 0, 1) : setLength(V3.sub(N[i + 1].pos, p), 1);
             this.links[i].performNode(cue, p, d);
         }
-        for (let i = 0; i < 5; ++i) {
+        for (let i = 0; i < 4; ++i) {
             const m = this.links[i].baseTR.slice() as Mtx;
-            // (getNode(i + 1): past the last node for the last link — the last node here)
-            const q = N[Math.min(i + 1, 4)].pos;
+            const q = N[i + 1].pos;
             m[3] = q.x; m[7] = q.y; m[11] = q.z;
             this.links[i].setBarAnmMtx(m);
         }
@@ -547,7 +546,7 @@ export class FireWanwan extends SmallEnemy {
         super.calcRootMatrix();
         if (this.spine!.getLatestNerve() !== FireWanwanNerves.die) return;
         const m = this.baseTR;
-        const v2 = setLength(new V3(m[2], m[6], m[10]), 1).scale(-160);
+        const v2 = setLength(new V3(m[1], m[5], m[9]), 1).scale(-160);
         m[3] = fr(m[3] + v2.x); m[7] = fr(m[7] + v2.y); m[11] = fr(m[11] + v2.z);
     }
     moveObject() {

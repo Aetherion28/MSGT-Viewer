@@ -517,7 +517,7 @@ export class Track {
             const p = this.timed[i];
             if (p.time > 0) {
                 p.cur += p.amount; p.time -= 1;
-                if (i <= 5 || i >= 11) mask |= 1 << i;
+                if (i <= 5 || i >= 12) mask |= 1 << i;
                 else this.oscUpdate(i, p.cur);
             }
         }
@@ -575,7 +575,7 @@ export class Track {
     private cmdNoteOn(n: number) {
         let key = (n + this.transposeTotal) & 0xFF;
         const c = this.rb();
-        if (c & 0x80) { key = (this.exch(key) + this.transposeTotal) & 0xFF; }
+        if (c & 0x80) { key = (this.exch(n) + this.transposeTotal) & 0xFF; }
         const connect = (c >> 5) & 3, length = (c >> 3) & 3, voiceBits = c & 7;
         let sweepTo = 0;
         if (connect & 2) { sweepTo = key; key = this.lastNote; }
@@ -609,7 +609,7 @@ export class Track {
         if (connect & 2) {
             if (dsp === -1) dsp = this.seqTimeToDspTime(time, gate);
             const ch = this.channel(0);
-            if (ch) this.player.keySweep(ch, (sweepTo + this.transposeTotal) & 0xFF, dsp);
+            if (ch) this.player.keySweep(ch, sweepTo & 0xFF, dsp);
             key = sweepTo;
         }
         this.lastNote = key;

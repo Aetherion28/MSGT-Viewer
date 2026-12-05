@@ -15,6 +15,7 @@ import { register } from '../scene.js';
 import { stampModel } from './igaiga.js';
 import type { Gorogoro } from './igaiga.js';
 import { mat4 } from 'gl-matrix';
+import { Skeleton } from '../skeleton.js';
 import { SE } from '../soundids.js';
 import { holdKey } from '../sound.js';
 
@@ -76,8 +77,9 @@ export class GateKeeper extends SpineEnemy {
     // TBiancoGateKeeper
     head: GKHitObj | null = null; unk17C = 0; unk17E = 0; unk180 = 0; unk288 = 0; unk28A = 0;
     obstacle: BGKObstacle | null = null; unk290 = 0; variant = VARIANT_DOLPIC_TOWN; unk296 = 0; unk298 = 0;
-    /** the joints' matrices from its last calc (J3DModel's anm matrices) */
+    /** the joints' matrices from its last calc (J3DModel's anm matrices) and parent-relative locals for the viewer */
     joints: mat4[] | null = null;
+    locals: mat4[] = [];
     get P(): any { return this.getSaveParam(); }
     constructor(w: World, name = 'ビアンコゲートキーパー') { super(w, name); this.onLiveFlag(LF.UNK10); }
     init(m: any) {
@@ -126,6 +128,18 @@ export class GateKeeper extends SpineEnemy {
                 mat4.rotateY(m, m, this.unk180 * (Math.PI / 180));
             }
         });
+        const sk = Skeleton.of(a.data.files.scene(a.model));
+        if (sk && this.joints) {
+            const B = this.baseTR, sc = this.scale;
+            const root = mat4.fromValues(B[0] * sc.x, B[4] * sc.x, B[8] * sc.x, 0, B[1] * sc.y, B[5] * sc.y, B[9] * sc.y, 0, B[2] * sc.z, B[6] * sc.z, B[10] * sc.z, 0, B[3], B[7], B[11], 1);
+            const inv = mat4.create();
+            for (const j of sk.order) {
+                const p = sk.parent[j], P = p >= 0 ? this.joints[p] : root;
+                this.locals[j] = this.locals[j] || mat4.create();
+                if (mat4.invert(inv, P)) mat4.mul(this.locals[j], inv, this.joints[j]);
+                else mat4.identity(this.locals[j]);
+            }
+        }
     }
     /** gpMarioParticleManager->emitAndBindToMtxPtr(id, getAnmMtx(j), ...): an effect at joint j */
     emitAtJoint(id: number, j: number) {
@@ -135,7 +149,7 @@ export class GateKeeper extends SpineEnemy {
     /** TBiancoGateKeeper::emitParticles (the drool / drip, bound by id: started once and kept) */
     emitParticles() {
         const n = this.spine.getLatestNerve();
-        if (n === GKNerves.sleep || n === GKNerves.launchGoro) return;
+        if (n === GKNerves.sleep || n === GKNerves.launchGoro) { this.particlesOn = false; return; }
         if (this.particlesOn) return;
         this.particlesOn = true;
         this.emitAtJoint(GKPA.BOTA, 6); this.emitAtJoint(GKPA.YODARE_L, 9); this.emitAtJoint(GKPA.YODARE_L, 5); this.emitAtJoint(GKPA.YODARE_S, 8);

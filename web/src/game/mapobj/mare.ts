@@ -386,8 +386,21 @@ export class MareCork extends MapObjBase {
         }
         super.calcRootMatrix();
     }
-    /** getTakingMtx: its joint 2. TODO: the rest pose's (the BCK's pose isn't applied). */
-    getTakingMtx() { return restJointMtx(this, 2); }
+    /** getTakingMtx: its joint 2 (animated when a BCK plays, else rest pose). */
+    getTakingMtx() {
+        const a = this.mactor;
+        if (a && a.getCurAnmIdx(ANM_BCK) >= 0) {
+            const w = a.anmMtx(2, this.baseTR, this.scale);
+            if (w) {
+                const m = mtx();
+                m[0] = w[0]; m[1] = w[4]; m[2] = w[8]; m[3] = w[12];
+                m[4] = w[1]; m[5] = w[5]; m[6] = w[9]; m[7] = w[13];
+                m[8] = w[2]; m[9] = w[6]; m[10] = w[10]; m[11] = w[14];
+                return m;
+            }
+        }
+        return restJointMtx(this, 2);
+    }
 }
 
 // ---------------------------------------------------------------- TMareEventPoint

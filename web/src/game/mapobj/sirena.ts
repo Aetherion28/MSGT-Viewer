@@ -57,6 +57,7 @@ export class Roulette extends MapObjBase {
     unk138 = 500; unk13C = 0; unk140 = 0; unk141 = 0; unk142 = 0; unk144 = fr(0.2);
     unk148 = { r: 0, g: 0, b: 0, a: 255 };
     unk150: RouletteSw | null = null;
+    get tevColors0(): Record<string, number[]> { return { '*_switch': [this.unk148.r, this.unk148.g, this.unk148.b, this.unk148.a] }; }
     constructor(w: World, name = 'ルーレット') {
         super(w, name);
         if (w.map === 14 && w.stage === 1) { this.unk141 = 1; this.unk148.b = 255; }
@@ -216,7 +217,7 @@ export class SlotDrum extends SirenaRollMapObj {
                             if (i === j) continue;
                             if (this.unk138[j] !== 0 || (this.unk13C[j] >= face && this.unk13C[j] < 360)) return;
                         }
-                        bgm(this.world, 'MSD_BGM_FANFARE_RACE', this.pos);
+                        bgm(this.world, 'MSD_BGM_FANFARE_CASINO', this.pos);
                         this.unk194 = true;
                     }
                 }
@@ -316,7 +317,7 @@ export class ItemSlotDrum extends SlotDrum {
     /** 0: three 7s (the fanfare), 1: a Boo comes out at Mario, 2: three coins, 3: one, -1 (no match): nothing */
     generateItem() {
         const res = this.getSlotResult();
-        if (res === 0) { bgm(this.world, 'MSD_BGM_FANFARE_RACE', this.pos); this.unk194 = true; return; }
+        if (res === 0) { bgm(this.world, 'MSD_BGM_FANFARE_CASINO', this.pos); this.unk194 = true; return; }
         if (res === 1) {
             const t = this.world.conductor.makeOneEnemyAppear(this.pos, 'テレサマネージャー', 1) as Telesa | null;
             if (t) {
@@ -421,7 +422,7 @@ export class CasinoPanelGate extends SirenaRollMapObj {
         if (allOpen) {
             this.unk16D = true;
             if (this.mactor) this.mactor.setBck('pazul');
-            bgm(this.world, 'MSD_BGM_FANFARE_RACE', this.pos);
+            bgm(this.world, 'MSD_BGM_FANFARE_CASINO', this.pos);
             this.world.sound(SE.SY_COLLECT_DELIGHT, this.pos);
             this.removeMapCollision();
         }

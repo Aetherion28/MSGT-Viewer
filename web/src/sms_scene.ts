@@ -585,7 +585,8 @@ export class SunModel {
         if (!inBounds) return;
         const d = Math.PI / 180;
         computeModelMatrixSRT(this.inst.modelMatrix, this.scale[0], this.scale[1], this.scale[2], this.rot[0] * d, this.rot[1] * d, this.rot[2] * d, at[0], at[1], at[2]);
-        this.c0.a = ((this.unk9C | 0) & 0xFF) / 255; this.c1.a = ((this.unkA0 | 0) & 0xFF) / 255;
+        this.c0.a = Math.max(0, Math.min(255, Math.trunc(this.unk9C))) / 255;
+        this.c1.a = Math.max(0, Math.min(255, Math.trunc(this.unkA0))) / 255;
         const mis = this.inst.materialInstances;
         if (mis[0]) mis[0].setColorOverride(ColorKind.C0, this.c0);
         if (mis[1]) mis[1].setColorOverride(ColorKind.C0, this.c1);
@@ -639,7 +640,7 @@ export class SunshineRenderer implements Viewer.SceneGfx {
     private setIndirectTextureOverride(device: GfxDevice): void {
         for (let i = 0; i < this.modelInstances.length; i++) {
             // In options.szs, the seaindirect appears to have more than one sampler named "indirectdummy". WTF?
-            const samplers = this.modelInstances[i].tex1Data.tex1.samplers;
+            const samplers = (this.modelInstances[i].modelMaterialData.tex1Data ?? this.modelInstances[i].tex1Data).tex1.samplers;
             for (let j = 0; j < samplers.length; j++) {
                 const m = this.modelInstances[i].materialInstanceState.textureMappings[j];
                 if (samplers[j].name === "indirectdummy") {
@@ -710,7 +711,7 @@ export class SunshineRenderer implements Viewer.SceneGfx {
             const rim = this.renderHelper.renderInstManager;
             rim.setCurrentList(this.renderInstListMirror);
             for (const m of this.modelInstances)
-                if ((m.passMask & SMSPass.MIRROR) || ((m as any).isPlayer && m.visible))
+                if (!(m as any).shadowOnly && ((m.passMask & SMSPass.MIRROR) || ((m as any).isPlayer && m.visible)))
                     m.prepareToRender(device, rim, mirrorInput);
             rim.popTemplate();
         }
@@ -737,6 +738,7 @@ export class SunshineRenderer implements Viewer.SceneGfx {
         reflP(eye); reflP(at);
         const ku = 2 * vec3.dot(mir.n, up); vec3.scaleAndAdd(up, up, mir.n, -ku);
         const mc = this.mirrorCamera;
+        mc.clipSpaceNearZ = cam.clipSpaceNearZ;
         mat4.lookAt(mc.viewMatrix, eye, at, up);
         mat4.invert(mc.worldMatrix, mc.viewMatrix);
         mc.setPerspective(Math.min(cam.fovY * 1.3, Math.PI * 0.95), cam.aspect, cam.near, cam.far);

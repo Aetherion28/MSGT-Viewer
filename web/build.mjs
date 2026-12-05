@@ -4,8 +4,8 @@
 import * as esbuild from 'esbuild';
 import path from 'node:path';
 import crypto from 'node:crypto';
-
 import { fileURLToPath } from 'node:url';
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 // noclip modules this viewer doesn't use, replaced by small stubs.
 const STUB = { 'Studio.js': 'Studio.ts', 'DebugFloaters.js': 'DebugFloaters.ts', 'ui.js': 'ui.ts', 'SaveManager.js': 'SaveManager.ts' };
@@ -34,6 +34,7 @@ const opts = {
 import fs from 'node:fs';
 // (each build stamps its scripts' URLs, so a reload gets this build's scripts past the page cache; build.txt names it)
 const stamp = String(Date.now());
+fs.mkdirSync(path.join(here, '../site'), { recursive: true });
 fs.writeFileSync(path.join(here, '../site/index.html'), fs.readFileSync(path.join(here, 'viewer.html'), 'utf8').replace(/\.js"><\\\/script>'\);/g, `.js?v=${stamp}"><\\/script>');`).replace("const BUILD_STAMP = '';", `const BUILD_STAMP = '${stamp}';`));
 fs.writeFileSync(path.join(here, '../site/build.txt'), stamp);
 for (const f of fs.readdirSync(path.join(here, 'legacy'))) fs.copyFileSync(path.join(here, 'legacy', f), path.join(here, '../site', f));
@@ -64,8 +65,10 @@ function writeServiceWorker() {
   const keep = files.filter((f) => !/\.map$/.test(f) && !['build.txt', 'sw.js', '.nojekyll'].includes(f));
   const h = crypto.createHash('sha1');
   for (const f of keep) { h.update(f); h.update(f === 'index.html' ? fs.readFileSync(path.join(here, 'viewer.html')) : fs.readFileSync(path.join(site, f))); }
+  const swTpl = fs.readFileSync(path.join(here, 'sw.template.js'), 'utf8');
+  h.update('sw.template.js'); h.update(swTpl);
   const list = ['./', ...keep];
-  fs.writeFileSync(path.join(site, 'sw.js'), fs.readFileSync(path.join(here, 'sw.template.js'), 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(list, null, 1)));
+  fs.writeFileSync(path.join(site, 'sw.js'), swTpl.replace('__VERSION__', h.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(list, null, 1)));
 }
 if (process.argv.includes('--watch')) { await (await esbuild.context(opts)).watch(); for (const a of audio) await (await esbuild.context(a)).watch(); }
 else {

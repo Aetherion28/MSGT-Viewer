@@ -109,18 +109,19 @@ class ExtractedFolder implements GameFS {
     constructor(public label: string) { }
 
     static async open(list: File[]): Promise<ExtractedFolder> {
-        const root = (list[0] as any).webkitRelativePath?.split('/')[0] || 'folder';
+        const root = (list[0] && (list[0] as any).webkitRelativePath?.split('/')[0]) || 'folder';
         const f = new ExtractedFolder(root);
         for (const file of list) {
             const rel: string = (file as any).webkitRelativePath || file.name;
             // Dolphin extracts to <name>/files/... and <name>/sys/...; take paths from files/, or
             // from the folder holding data/ if that's what was picked.
             const parts = rel.split('/');
-            const at = parts.indexOf('files');
-            const di = parts.indexOf('data');
+            const lower = parts.map((p) => p.toLowerCase());
+            const at = lower.lastIndexOf('files');
+            const di = lower.lastIndexOf('data');
             const tail = at >= 0 ? parts.slice(at + 1) : di >= 0 ? parts.slice(di) : null;
             if (tail && tail.length) f.files.set(tail.join('/').toLowerCase(), file);
-            if (parts.includes('sys') && file.name === 'boot.bin') {
+            if (lower.includes('sys') && file.name.toLowerCase() === 'boot.bin') {
                 const h = new Uint8Array(await file.slice(0, 8).arrayBuffer());
                 f.id = String.fromCharCode(...h.subarray(0, 6));
                 f.revision = h[7] || 0;

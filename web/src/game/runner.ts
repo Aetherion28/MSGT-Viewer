@@ -822,11 +822,12 @@ export class SimRunner {
             if (intro && segI === 0 && g.trace) { const ta = traceActorsAlive(g); if (ta) intro.traceAlive = ta; }
             if (intro && segI === 0 && g.trace) { const th = traceActorsHitFilter(g); if (th) intro.traceHitFilter = th; }
             if (intro && segI === 0 && g.trace) { const ev = traceShadowMarioEvent(g, segI, seg.route.area, seg.route.episode); if (ev !== undefined) intro.shadowMarioEvent = ev; }
-            npcSinkSetup.start = segI === 0 ? (g.trace && g.trace.stageStart && g.trace.stageStart.npcSinkPhase !== null ? g.trace.stageStart.npcSinkPhase : 0) : (prevSink ?? 0);
+            const startSink = segI === 0 ? (g.trace && g.trace.stageStart && g.trace.stageStart.npcSinkPhase !== null ? g.trace.stageStart.npcSinkPhase : 0) : (prevSink ?? 0);
+            npcSinkSetup.start = startSink;
             try { this.stage = Stage.fresh(this.disc.stageFiles(scene), sceneName, seg.route.area, seg.route.episode, seed ?? 0, 0, intro); }
             catch (e) { this.error = e; this.stage = null; console.warn('[game] stage', e); return false; }
             finally { npcSinkSetup.start = 0; }
-            { const n = npcSinkCounterOf(this.stage.world); this.sinkCarry = { seg: segI, n: n ?? npcSinkSetup.start }; }
+            { const n = npcSinkCounterOf(this.stage.world); this.sinkCarry = { seg: segI, n: n ?? startSink }; }
             // V9: rand()'s state at the first recorded pose (the stage's QF 0, after its lead frames)
             if (segI === 0 && !fromLoad && g.header && g.header.initialRng !== undefined) srand(g.header.initialRng);
             const st0 = this.stage;

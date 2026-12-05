@@ -168,17 +168,23 @@ export class Rocket extends SmallEnemy {
         if (this.spine!.current === RocketNerves.fly && target && a.receiveMessage(this, MSG.TRAMPLE)) this.kill();
         return false;
     }
-    possessedNozzle() { this.mgrR.unk60 = 0; this.offLiveFlag(LF.UNK10); this.unk1A0 = 1; }
-    releaseNozzle() { this.mgrR.unk60 = 1; this.unk1A0 = 0; }
-    /** checkTrigger: held on the nozzle; R fires it */
+    prevSpray = false;
+    possessedNozzle() {
+        this.mgrR.unk60 = 0; this.offLiveFlag(LF.UNK10); this.unk1A0 = 1;
+        this.prevSpray = !!(this.world.mario.fludd && this.world.mario.fludd.spraying);
+    }
+    releaseNozzle() { this.mgrR.unk60 = 1; this.unk1A0 = 0; this.prevSpray = false; }
+    /** checkTrigger: held on the nozzle; rising-edge R (MEANING_R) fires it */
     checkTrigger() {
         const w = this.world;
         sendToMario(w, this, MSG.ATTACH);
         if (pumpPressure(w) > 20 && this.hitPoints > 1) --this.hitPoints;
         if (!this.isBckAnm(ROCKET_ANM_FULL)) { w.sound(SE.SY_PO_WATER_FULL); this.setBckAnm(ROCKET_ANM_FULL); }
-        // (MEANING_R: R pressed: taken as spraying)
         const m = w.mario;
-        if (m.fludd && m.fludd.spraying) {
+        const spraying = !!(m.fludd && m.fludd.spraying);
+        const fired = spraying && !this.prevSpray;
+        this.prevSpray = spraying;
+        if (fired) {
             this.unk190 = 2;
             this.expandCollision();
             w.sound(SE.PO_PETBOTTLE_FLY, this.pos);

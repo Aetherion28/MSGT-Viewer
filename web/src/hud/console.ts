@@ -114,6 +114,7 @@ export class Console {
         this.unk170 = Math.max(0, inp.blue); this.setBlue(this.unk170);
         this.unk20 = Math.max(0, Math.min(999, inp.coins)); this.unk6C = this.unk20; this.setCounter(this.cDig, this.unk20);
         this.unk24 = Math.max(0, Math.min(999, inp.shines)); this.unk64 = this.unk24; this.setCounter(this.sDig, this.unk24);
+        this.sDig[2].pane.visible = this.unk24 >= 100;
         this.unk39 = true;
         this.wRoot.pane.hide(); this.wText.pane.hide(); this.nozzle.pane.hide(); this.wT0.pane.hide();
         this.unk28 = inp.water;
@@ -382,7 +383,7 @@ export class Console {
             case L.DEMO: amount = inp.air; airMode = true; break;   // (the game leaves it as it was: Mario's air or health, both full here)
             default: amount = inp.air;
         }
-        if (amount > 8) amount = 8;
+        amount = Math.max(0, Math.min(8, amount));
         if (this.lRoot.pane.alpha !== 255) this.lRoot.pane.alpha = Math.min(255, this.lRoot.pane.alpha + 0x10);
         let airTimeout = false;
         if (inp.underWater) { if (this.unk268 < 0xF0) this.unk268++; else airTimeout = true; } else this.unk268 = 0;
@@ -437,7 +438,7 @@ export class Console {
         }
         if (amount !== this.unk1CC && this.unk18 !== L.DEMO) {
             if (this.unk1CC < amount) { this.unk1CC++; this.petals[this.unk1CC * 2].show(); }
-            else {
+            else if (this.unk1CC > 0) {
                 const k = this.unk1CC;
                 this.petals[k * 2].hide(); this.petals[k * 2].setBounds(this.petalBounds[k]); this.petals[k * 2 + 1].setBounds(this.petalBounds[k]);
                 this.unk1CC--;
@@ -463,7 +464,7 @@ export class Console {
             if (done) { this.sRoot.pane.hide(); this.dRoot.pane.hide(); this.unk35 = false; }
         }
         if (this.unk168 !== inp.blue) {
-            this.unk168++;
+            this.unk168 += inp.blue > this.unk168 ? 1 : -1;
             const v = Math.max(0, this.unk168);
             this.setBlue(v);
             if (!this.dRoot.pane.visible) this.startAppearStar();
