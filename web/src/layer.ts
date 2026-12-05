@@ -28,6 +28,7 @@ import { GfxDevice, GfxSwapChain } from '../noclip/gfx/platform/GfxPlatform.js';
 import { ColorKind } from '../noclip/gx/gx_render.js';
 import { Color } from '../noclip/Color.js';
 import { PlayerMario } from './game/player/player.js';
+import { AT } from './game/actortypes.js';
 import { GameFS, openDisc, openFolder, rememberHandle, rememberedHandle, forgetHandle } from './disc.js';
 import { parseStageArc, sceneForRoute } from './stagearc.js';
 import { SMSPass, SunshineRenderer, SunshineSceneDesc } from './sms_scene.js';
@@ -1793,10 +1794,12 @@ export class GameLayer {
             const nt = st.nodeOf && st.nodeOf.get(a)?.type;
             if (nt && HB_SKIP_TYPES.has(nt)) return;
             if ((a as any).individualName === 'ChangeStageMerrygoround') return;
+            if (a.actorType === AT.YOSHI_TONGUE && (!(a as any).mYoshi || !(a as any).mYoshi.isHatched())) return;
             const px = a.pos.x, py = a.pos.y, pz = a.pos.z;
             if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) return;
             let cat = 3;
             if (gIdx === IDX.PLAYER || a === w.mario || a === st.player) cat = 0;
+            else if (a.actorType === AT.YOSHI_TONGUE) cat = 2;
             else if (gIdx === IDX.ENEMY || gIdx === IDX.BOSS || (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.ENEMY | HC.BOSS))) cat = 1;
             else if (gIdx === IDX.NPC || (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.NPC | HC.ANIMAL))) cat = 2;
             if (cat !== 0 && !this.showObjects) return;
@@ -1819,6 +1822,23 @@ export class GameLayer {
         pushActor(st.player as HitActor | null, IDX.PLAYER);
         pushActor(w.mario as HitActor | null, IDX.PLAYER);
         return out;
+    }
+    /** Live Yoshi tongue reach & target-lock state for visualization (null while unhatched). */
+    public yoshiDebug() {
+        const st = this.wireStage || (this.sim && this.sim.stage);
+        const Y = st && st.player && (st.player as any).mYoshi;
+        if (!Y || !Y.isHatched || !Y.isHatched() || !Y.mTongue) return null;
+        const T = Y.mTongue;
+        const mounted = Y.mState === 8;
+        const tg = T.peekTarget(mounted, mounted || T.mState === 1);
+        return {
+            state: Y.mState, tongueState: T.mState,
+            head: [T.mHeadPos.x, T.mHeadPos.y, T.mHeadPos.z] as [number, number, number],
+            dir: [T.mHeadDir.x, T.mHeadDir.y, T.mHeadDir.z] as [number, number, number],
+            tip: [T.mTipPos.x, T.mTipPos.y, T.mTipPos.z] as [number, number, number],
+            radius: T.attackRadius, height: T.attackHeight,
+            target: tg ? [tg.pos.x, tg.pos.y + 0.5 * tg.damageHeight, tg.pos.z] as [number, number, number] : null,
+        };
     }
 
     // ------------------------------------------------------------ drawing

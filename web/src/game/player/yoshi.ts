@@ -176,6 +176,30 @@ export class YoshiTongue extends TakeActor {
         }
         return best;
     }
+    /** Read-only mirror of findTarget for visualization (never mutates mState). */
+    peekTarget(allowExtra: boolean, checkForward: boolean): HitActor | null {
+        let best: HitActor | null = null, bestDist = 10000;
+        const C = this.cols();
+        if (V.GMSJ01) for (const a of C) if (a.actorType === AT.SEAL || a.actorType === AT.BASKET_REVERSE) return null;
+        for (const a of C) {
+            const t = a.actorType;
+            let ok = isFruitType(t);
+            if (allowExtra) {
+                if (t === AT.BOTTLE_SHORT || t === AT.BOTTLE_LARGE || t === AT.WOOD_BARREL) ok = true;
+                if (a.isHitCategory(HC.ENEMY) && !(!V.GMSJ01 && (t === AT.SEAL || t === AT.EFFECT_ENEMY || t === AT.BASKET_REVERSE))) ok = true;
+            }
+            if (!ok) continue;
+            const ty = fadd(a.pos.y, fmul(0.5, a.damageHeight));
+            let dx = fsub(a.pos.x, this.mTipPos.x), dy = fsub(ty, this.mTipPos.y), dz = fsub(a.pos.z, this.mTipPos.z);
+            if (dx === 0 && dy === 0 && dz === 0) continue;
+            const dist = lengthJ(dx, dy, dz);
+            const k = fr(1 / dist); dx = fmul(dx, k); dy = fmul(dy, k); dz = fmul(dz, k);
+            const D = this.mHeadDir;
+            if (checkForward && !(fadd(fadd(fmul(dx, D.x), fmul(dy, D.y)), fmul(dz, D.z)) > 0.5)) continue;
+            if (dist < bestDist) { bestDist = dist; best = a; }
+        }
+        return best;
+    }
     calcEntry(r: number) { this.attackRadius = r; this.calcEntryRadius(); }
     movement() {
         // the collisions held 3 ticks after they were seen (mColCount = mSavedColCount)

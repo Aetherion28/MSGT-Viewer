@@ -8075,6 +8075,63 @@ void main() {
     for (let i = used; i < hbPool.length; i++) hbPool[i].g.visible = false;
     hitboxGroup.visible = used > 0;
   }
+  let yoshiOv = null;
+  const _yZ = new THREE.Vector3(0, 0, 1), _yDir = new THREE.Vector3();
+  function updateYoshiOverlay(forceHide = false) {
+    const trigOn = $('optTriggers') && $('optTriggers').checked;
+    const hbOn = $('optHitboxes') && $('optHitboxes').checked;
+    const yd = (!forceHide && (trigOn || hbOn) && gameLayer && gameLive && gameLayer.yoshiDebug) ? gameLayer.yoshiDebug() : null;
+    if (!yd) { if (yoshiOv) yoshiOv.root.visible = false; return; }
+    if (!yoshiOv) {
+      const root = new THREE.Group();
+      const ch = Math.cos(Math.PI / 3), cr = Math.sin(Math.PI / 3);
+      const coneGeo = new THREE.ConeGeometry(cr, ch, 24, 1, true);
+      coneGeo.translate(0, -ch / 2, 0);
+      coneGeo.rotateX(-Math.PI / 2);
+      const coneWire = new THREE.EdgesGeometry(coneGeo, 15);
+      const coneMats = trigMats(0x33dd77, false);
+      const cone = new THREE.Group();
+      const cf = new THREE.Mesh(coneGeo, coneMats.front); cf.renderOrder = 21;
+      const cb = new THREE.Mesh(coneGeo, coneMats.back); cb.renderOrder = 20;
+      const ce = new THREE.LineSegments(coneWire, coneMats.edge); ce.renderOrder = 22;
+      cone.add(cb, cf, ce);
+      const grabGeo = new THREE.SphereGeometry(200, 18, 12);
+      const grabWire = new THREE.EdgesGeometry(grabGeo, 15);
+      const grabMats = trigMats(0xffdd33, false);
+      const grab = new THREE.Group();
+      const gf = new THREE.Mesh(grabGeo, grabMats.front); gf.renderOrder = 21;
+      const ge = new THREE.LineSegments(grabWire, grabMats.edge); ge.renderOrder = 22;
+      grab.add(gf, ge);
+      const linePos = new Float32Array(6);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+      const lineMat = new THREE.LineBasicMaterial({ color: 0xffe033, depthTest: false, transparent: true, opacity: 0.95 });
+      const line = new THREE.Line(lineGeo, lineMat);
+      line.renderOrder = 25; line.frustumCulled = false;
+      root.add(cone, grab, line);
+      scene.add(root);
+      yoshiOv = { root, cone, grab, line, linePos, lineGeo };
+    }
+    const [tx, ty, tz] = yd.tip, [dx, dy, dz] = yd.dir;
+    const len = yd.tongueState === 1 ? 1000 : (yd.radius || 300);
+    _yDir.set(dx, dy, dz);
+    if (_yDir.lengthSq() > 1e-6) {
+      _yDir.normalize();
+      yoshiOv.cone.position.set(tx, ty, tz);
+      yoshiOv.cone.quaternion.setFromUnitVectors(_yZ, _yDir);
+      yoshiOv.cone.scale.setScalar(len);
+      yoshiOv.cone.visible = true;
+    } else yoshiOv.cone.visible = false;
+    yoshiOv.grab.position.set(tx, ty, tz);
+    yoshiOv.grab.visible = yd.tongueState === 1 || yd.tongueState === 2;
+    if (yd.target) {
+      yoshiOv.linePos[0] = tx; yoshiOv.linePos[1] = ty; yoshiOv.linePos[2] = tz;
+      yoshiOv.linePos[3] = yd.target[0]; yoshiOv.linePos[4] = yd.target[1]; yoshiOv.linePos[5] = yd.target[2];
+      yoshiOv.lineGeo.attributes.position.needsUpdate = true;
+      yoshiOv.line.visible = true;
+    } else yoshiOv.line.visible = false;
+    yoshiOv.root.visible = true;
+  }
   // Model names over every placed object (its model key, else its class).
   function updateNames() {
     const on = $('optNames').checked && objectsGroup && objectsGroup.visible;
@@ -9465,6 +9522,7 @@ void main() {
     updateNames();
     const drawn = gameFrame();
     updateHitboxes(!drawn);
+    updateYoshiOverlay(!drawn);
     if (!splitOn() || layerSlot === 0) audioFrame();
     // (v2 draws with the game from the user's disc only: until the stage is up, nothing)
     if (!drawn) {
