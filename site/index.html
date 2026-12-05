@@ -513,6 +513,7 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
       <button id="play" class="primary" aria-label="Play">Play</button>
       <button id="delSave" hidden aria-label="Delete save file">Delete save</button>
       <button id="ctrlBtn" class="tool" hidden title="Keyboard and controller buttons for live play">Controls</button>
+      <button id="yoshiBtn" class="tool" hidden aria-pressed="false" title="Spawn the Yoshi egg where it belongs in this stage">Yoshi</button>
       <button id="fwd" title="Forward one frame (.)" aria-label="Forward one frame">+1f</button>
       <button id="shareBtn" class="tool" title="Copy a link to this view (ghost, time and camera)">Share</button>
       <button id="clipBtn" class="tool" title="Make a clip: pick a stretch around this moment and save it as a video">Clip</button>
@@ -695,14 +696,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796466086975"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796466086975"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796466086975"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796466086975"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796466086975"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796466086975"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796466086975"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796466086975"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796508994967"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796508994967"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796508994967"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796508994967"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796508994967"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796508994967"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796508994967"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796508994967"><\/script>');
 </script>
 <script>
 (() => {
@@ -6081,7 +6082,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1796466086975"><\/script>');
   // gameViewer.gamepad(true/false). While on and no ghost is loaded, the shown stage runs live
   // (the game layer's LiveRunner: the player Mario and the sim camera) from the gamepad, one game
   // frame per 1/29.97 s; a loaded ghost stops it and the gamepad is ignored.
-  const livePad = { on: false, id: '', index: -1, clock: 0, frames: 0, reset: 0, active: false, runner: null, rec: false, last: null, ease: null, goKey: '', note: '' };
+  const livePad = { on: false, id: '', index: -1, clock: 0, frames: 0, reset: 0, active: false, runner: null, rec: false, last: null, ease: null, goKey: '', note: '', yoshi: false };
   /** forgets the last live recording and frees its download URL */
   function dropLiveLast() { if (livePad.last && livePad.last.url) URL.revokeObjectURL(livePad.last.url); livePad.last = null; }
   const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
@@ -6423,7 +6424,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1796466086975"><\/script>');
     // (not recording: the sim's Mario starts asleep where the sleeper lies, at his sleep_wait phase, and
     // the pad wakes him; a recording starts from the stage's own start so the ghost replays in sync)
     const sp = sleepMario && sleepMario.visible && !sleepMario.userData.livePosed && sleepMario.userData.phase != null ? sleepMario.userData.phase : null;
-    return { t: 0, ghost: null, api: RAW, live: { area: a, episode: e, frames: livePad.frames, pad: readLivePad, reset: livePad.reset, record: livePad.rec, sleepPhase: livePad.rec ? null : sp } };
+    return { t: 0, ghost: null, api: RAW, live: { area: a, episode: e, frames: livePad.frames, pad: readLivePad, reset: livePad.reset, record: livePad.rec, sleepPhase: livePad.rec ? null : sp, yoshi: !!livePad.yoshi } };
   }
   // the Play button while live play runs: "Restart level" (back to Play / Pause when it ends)
   var playRestart = false;
@@ -6434,11 +6435,16 @@ document.write('<script src="' + V2 + 'hud.js?v=1796466086975"><\/script>');
     $('delSave').textContent = 'Save deleted';
     setTimeout(() => { $('delSave').textContent = 'Delete save'; }, 2000);
   });
+  $('yoshiBtn').addEventListener('click', () => {
+    livePad.yoshi = !livePad.yoshi;
+    $('yoshiBtn').setAttribute('aria-pressed', String(livePad.yoshi));
+    if (livePad.active) { livePad.reset++; livePad.frames = 0; livePad.clock = 0; }
+  });
   function livePlayButton() {
     const on = !!livePad.active, b = $('play');
     if (on === playRestart) return;
     playRestart = on;
-    $('delSave').hidden = !on; $('ctrlBtn').hidden = !on;
+    $('delSave').hidden = !on; $('ctrlBtn').hidden = !on; $('yoshiBtn').hidden = !on;
     if (on) { b.textContent = 'Restart level'; b.setAttribute('aria-label', 'Restart level'); b.dataset.wasDisabled = b.disabled ? '1' : ''; b.disabled = false; }
     else { b.disabled = b.dataset.wasDisabled === '1'; setPlaying(playing); }
   }
@@ -9159,7 +9165,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796466086975';
+  const BUILD_STAMP = '1796508994967';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {

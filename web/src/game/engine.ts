@@ -571,6 +571,7 @@ export class World {
     marioPosIdx = 0;
     /** TFlagManager (flags.ts): set up for the stage by Stage's constructor (setupStage) */
     flags = new FlagManager();
+    liveYoshi = false;
     demoMode = false; talkMode = false;
     /** Per-frame hooks: things the viewer wants told (an enemy's coin, a Shine). */
     events: { t: number; kind: string; data: any }[] = [];

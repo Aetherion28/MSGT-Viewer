@@ -573,8 +573,8 @@ export class EggYoshi extends MapObjGeneral {
         const rec = this.world.traceAliveAt(this.pos);
         if (this.individualName === 'eggYoshiEvent') {
             if (rec ?? shadowMarioEvent) this.state = 0xE; else { this.makeObjDead(); return; }
-        } else if (this.world.map === 1) { if (!(rec ?? yoshiUnlocked)) { this.makeObjDead(); return; } }
-        else if (!(rec ?? shine21)) { this.makeObjDead(); return; }
+        } else if (this.world.map === 1) { if (!(rec ?? (yoshiUnlocked || this.world.liveYoshi))) { this.makeObjDead(); return; } }
+        else if (!(rec ?? (shine21 || this.world.liveYoshi))) { this.makeObjDead(); return; }
         if (this.manager) {
             this.bubble = new MActor((this.manager.folder() + '/eggyoshi_fukidashi.bmd').toLowerCase(), this.manager.getMActorAnmData());
             this.bubble.setBck('eggyoshi_fukidashi_wait');

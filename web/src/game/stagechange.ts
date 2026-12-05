@@ -258,6 +258,7 @@ export interface LiveTiming extends IntroTiming {
     skippable: boolean;
     makeDirector: (p: PlayerMario, map: number, start: boolean, t: IntroTiming) => PlayerDirector;
     flags?: FlagManager | null;
+    yoshi?: boolean;
 }
 
 /**

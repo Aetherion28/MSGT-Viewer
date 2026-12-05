@@ -86,6 +86,7 @@ export class Stage {
             w.flags.setFlag(MSF.SHINE_COUNT, intro.traceShines.length);
         }
         w.respawnShines = !!(intro && intro.respawnShines);
+        w.liveYoshi = !!(intro && (intro as any).yoshi);
         w.marioPosIdx = intro && intro.marioPosIdx ? intro.marioPosIdx : 0;
         w.traceAlive = intro && intro.traceAlive ? intro.traceAlive : null;
         w.traceHitFilter = intro && intro.traceHitFilter ? intro.traceHitFilter : null;

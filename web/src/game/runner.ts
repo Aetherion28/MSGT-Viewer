@@ -1062,6 +1062,7 @@ export interface LiveInput {
     area: number; episode: number; frames: number; pad: () => PadStatus; reset: number; record?: boolean; sleepPhase?: number | null;
     /** the free-roam Shine get (LiveRunner.freeRoamShine) when given, else the runner's own setting */
     freeRoamShine?: boolean;
+    yoshi?: boolean;
 }
 /**
  * The run QFs between a live stage's last tick and the next stage's tick 0 (the load; the game's
@@ -1144,7 +1145,7 @@ export class LiveRunner extends SimRunner {
         const plazaDemo = area === 1 && plazaDemoOnStart(f || new FlagManager(), episode);
         const timing: LiveTiming = {
             ...introTiming([{ qf: 4, anim: 0, phase: 0 }], null, 0),
-            live: true, area, scenario: episode, flags: f, plazaDemo,
+            live: true, area, scenario: episode, flags: f, plazaDemo, yoshi: !!L.yoshi,
             skippable: !(area === 1 && (episode === 1 || episode === 9)),
             sleepPhase, makeDirector: (p, map, st, t) => new LiveDirector(p, map, st, t as LiveTiming),
         };
