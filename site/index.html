@@ -703,14 +703,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796509985640"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796509985640"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796509985640"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796509985640"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796509985640"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796509985640"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796509985640"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796509985640"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796510617146"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796510617146"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796510617146"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796510617146"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796510617146"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796510617146"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796510617146"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796510617146"><\/script>');
 </script>
 <script>
 (() => {
@@ -8102,27 +8102,38 @@ void main() {
       const cylWire = new THREE.EdgesGeometry(cylGeo, 15);
       const cylMats = trigMats(0x33ccff, false);
       const cyl = new THREE.Group();
-      const cyb = new THREE.Mesh(cylGeo, cylMats.back); cyb.renderOrder = 20;
-      const cyf = new THREE.Mesh(cylGeo, cylMats.front); cyf.renderOrder = 21;
-      const cye = new THREE.LineSegments(cylWire, cylMats.edge); cye.renderOrder = 22;
+      const cyb = new THREE.Mesh(cylGeo, cylMats.back); cyb.renderOrder = 20; cyb.frustumCulled = false;
+      const cyf = new THREE.Mesh(cylGeo, cylMats.front); cyf.renderOrder = 21; cyf.frustumCulled = false;
+      const cye = new THREE.LineSegments(cylWire, cylMats.edge); cye.renderOrder = 22; cye.frustumCulled = false;
       cyl.add(cyb, cyf, cye);
       const ch = Math.cos(Math.PI / 3), cr = Math.sin(Math.PI / 3);
       const coneGeo = new THREE.ConeGeometry(cr, ch, 24, 1, true);
       coneGeo.translate(0, -ch / 2, 0);
       coneGeo.rotateX(-Math.PI / 2);
-      const coneWire = new THREE.EdgesGeometry(coneGeo, 15);
+      // Explicit rim + 12 ribs from apex to rim so the 60° cone is unmistakable even from behind Yoshi
+      const ribPts = [];
+      const N_RIM = 24;
+      for (let i = 0; i < N_RIM; i++) {
+        const a0 = (i / N_RIM) * Math.PI * 2, a1 = ((i + 1) / N_RIM) * Math.PI * 2;
+        const x0 = Math.cos(a0) * cr, y0 = Math.sin(a0) * cr;
+        const x1 = Math.cos(a1) * cr, y1 = Math.sin(a1) * cr;
+        ribPts.push(x0, y0, ch, x1, y1, ch);
+        if (i % 2 === 0) ribPts.push(0, 0, 0, x0, y0, ch);
+      }
+      const coneWire = new THREE.BufferGeometry();
+      coneWire.setAttribute('position', new THREE.Float32BufferAttribute(ribPts, 3));
       const coneMats = trigMats(0x33dd77, false);
       const cone = new THREE.Group();
-      const cf = new THREE.Mesh(coneGeo, coneMats.front); cf.renderOrder = 21;
-      const cb = new THREE.Mesh(coneGeo, coneMats.back); cb.renderOrder = 20;
-      const ce = new THREE.LineSegments(coneWire, coneMats.edge); ce.renderOrder = 22;
+      const cf = new THREE.Mesh(coneGeo, coneMats.front); cf.renderOrder = 21; cf.frustumCulled = false;
+      const cb = new THREE.Mesh(coneGeo, coneMats.back); cb.renderOrder = 20; cb.frustumCulled = false;
+      const ce = new THREE.LineSegments(coneWire, coneMats.edge); ce.renderOrder = 22; ce.frustumCulled = false;
       cone.add(cb, cf, ce);
       const grabGeo = new THREE.SphereGeometry(200, 18, 12);
       const grabWire = new THREE.EdgesGeometry(grabGeo, 15);
       const grabMats = trigMats(0xffdd33, false);
       const grab = new THREE.Group();
-      const gf = new THREE.Mesh(grabGeo, grabMats.front); gf.renderOrder = 21;
-      const ge = new THREE.LineSegments(grabWire, grabMats.edge); ge.renderOrder = 22;
+      const gf = new THREE.Mesh(grabGeo, grabMats.front); gf.renderOrder = 21; gf.frustumCulled = false;
+      const ge = new THREE.LineSegments(grabWire, grabMats.edge); ge.renderOrder = 22; ge.frustumCulled = false;
       grab.add(gf, ge);
       const linePos = new Float32Array(6);
       const lineGeo = new THREE.BufferGeometry();
@@ -9259,7 +9270,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796509985640';
+  const BUILD_STAMP = '1796510617146';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {
