@@ -1796,7 +1796,7 @@ export class GameLayer {
             const px = a.pos.x, py = a.pos.y, pz = a.pos.z;
             if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) return;
             let cat = 3;
-            if (gIdx === IDX.PLAYER || a === w.mario || a === st.player || (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.PLAYER))) cat = 0;
+            if (gIdx === IDX.PLAYER || a === w.mario || a === st.player) cat = 0;
             else if (gIdx === IDX.ENEMY || gIdx === IDX.BOSS || (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.ENEMY | HC.BOSS))) cat = 1;
             else if (gIdx === IDX.NPC || (typeof a.isHitCategory === 'function' && a.isHitCategory(HC.NPC | HC.ANIMAL))) cat = 2;
             if (cat !== 0 && !this.showObjects) return;

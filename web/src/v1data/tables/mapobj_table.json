@@ -595,7 +595,7 @@
 "eggYoshi_normal.bmd"
 ],
 "hit": "eggYoshi_obj_hit_info",
-"hitbox": null,
+"hitbox": [300, 100],
 "hitcat": null
 },
 "eggYoshiEvent": {
@@ -604,7 +604,7 @@
 "eggYoshi_normal.bmd"
 ],
 "hit": "eggYoshi_obj_hit_info",
-"hitbox": null,
+"hitbox": [300, 100],
 "hitcat": null
 },
 "NozzleBox": {

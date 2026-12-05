@@ -211,6 +211,8 @@ export function buildTriggers(rarc: RARC.JKRArchive): Trigger[] {
             out.push({ kind, label: o.name || o.type, pos: [x, y + yOff * sy, z], rot: [0, 0, 0], a: br * Math.max(sx, sz), b: bh * sy, c: 0, info: 0 });
         } else if (o.type === 'MareEventPoint') {
             out.push({ kind: 'eventPoint', label: o.name || o.type, pos: [x, y, z], rot: [0, 0, 0], a: 300, b: 600, c: 0, info: 0 });
+        } else if (o.type === 'EggYoshi') {
+            out.push({ kind: 'hideFruit', label: 'Yoshi Egg: feed fruit', pos: [x, y, z], rot: [0, 0, 0], a: 300 * Math.max(sx, sz), b: 100 * sy, c: 0, info: 0 });
         }
     }
     const tables = fileData(rarc, 'map/tables.bin');
