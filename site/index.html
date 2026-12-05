@@ -687,14 +687,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796461452926"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796461452926"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796461452926"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796461452926"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796461452926"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796461452926"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796461452926"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796461452926"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796464122443"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796464122443"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796464122443"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796464122443"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796464122443"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796464122443"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796464122443"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796464122443"><\/script>');
 </script>
 <script>
 (() => {
@@ -7783,8 +7783,8 @@ void main() {
         let geo, edgeGeo, flat = false;
         if (enemy) {
           colHex = ENEMY_ZONE_COLOR[info] || 0xff5a1f;
-          geo = new THREE.SphereGeometry(a, 28, 16);
-          edgeGeo = sphereRingsGeo(a, 48);
+          geo = new THREE.SphereGeometry(a, 72, 48);
+          edgeGeo = sphereRingsGeo(a, 96);
         } else if (isCyl) {
           geo = new THREE.CylinderGeometry(a, a, b, 28, 1);
           geo.translate(0, b / 2, 0);
@@ -9070,7 +9070,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796461452926';
+  const BUILD_STAMP = '1796464122443';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {

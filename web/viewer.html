@@ -7783,8 +7783,8 @@ void main() {
         let geo, edgeGeo, flat = false;
         if (enemy) {
           colHex = ENEMY_ZONE_COLOR[info] || 0xff5a1f;
-          geo = new THREE.SphereGeometry(a, 28, 16);
-          edgeGeo = sphereRingsGeo(a, 48);
+          geo = new THREE.SphereGeometry(a, 72, 48);
+          edgeGeo = sphereRingsGeo(a, 96);
         } else if (isCyl) {
           geo = new THREE.CylinderGeometry(a, a, b, 28, 1);
           geo.translate(0, b / 2, 0);
