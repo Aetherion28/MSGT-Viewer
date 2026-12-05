@@ -177,10 +177,10 @@ export class YoshiTongue extends TakeActor {
         return best;
     }
     /** Read-only mirror of findTarget for visualization (never mutates mState). */
-    peekTarget(allowExtra: boolean, checkForward: boolean): HitActor | null {
+    peekInfo(allowExtra: boolean, checkForward: boolean): { target: HitActor | null; dist: number; hits: number; aborted: boolean } {
         let best: HitActor | null = null, bestDist = 10000;
         const C = this.cols();
-        if (V.GMSJ01) for (const a of C) if (a.actorType === AT.SEAL || a.actorType === AT.BASKET_REVERSE) return null;
+        if (V.GMSJ01) for (const a of C) if (a.actorType === AT.SEAL || a.actorType === AT.BASKET_REVERSE) return { target: null, dist: 0, hits: C.length, aborted: true };
         for (const a of C) {
             const t = a.actorType;
             let ok = isFruitType(t);
@@ -198,7 +198,7 @@ export class YoshiTongue extends TakeActor {
             if (checkForward && !(fadd(fadd(fmul(dx, D.x), fmul(dy, D.y)), fmul(dz, D.z)) > 0.5)) continue;
             if (dist < bestDist) { bestDist = dist; best = a; }
         }
-        return best;
+        return { target: best, dist: best ? bestDist : 0, hits: C.length, aborted: false };
     }
     calcEntry(r: number) { this.attackRadius = r; this.calcEntryRadius(); }
     movement() {

@@ -1830,13 +1830,17 @@ export class GameLayer {
         if (!Y || !Y.isHatched || !Y.isHatched() || !Y.mTongue) return null;
         const T = Y.mTongue;
         const mounted = Y.mState === 8;
-        const tg = T.peekTarget(mounted, mounted || T.mState === 1);
+        const info = T.peekInfo(mounted, mounted || T.mState === 1);
+        const tg = info.target as any;
         return {
-            state: Y.mState, tongueState: T.mState,
+            state: Y.mState, tongueState: T.mState, mounted,
+            progress: T.mProgress, maxProgress: T.mMaxProgress,
             head: [T.mHeadPos.x, T.mHeadPos.y, T.mHeadPos.z] as [number, number, number],
             dir: [T.mHeadDir.x, T.mHeadDir.y, T.mHeadDir.z] as [number, number, number],
             tip: [T.mTipPos.x, T.mTipPos.y, T.mTipPos.z] as [number, number, number],
             radius: T.attackRadius, height: T.attackHeight,
+            hits: info.hits, aborted: info.aborted, dist: info.dist,
+            targetName: tg ? String(tg.individualName || tg.name || tg.constructor?.name || '') : '',
             target: tg ? [tg.pos.x, tg.pos.y + 0.5 * tg.damageHeight, tg.pos.z] as [number, number, number] : null,
         };
     }

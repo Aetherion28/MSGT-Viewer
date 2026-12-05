@@ -121,6 +121,12 @@ header .seg button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--trim
 .fpsBox { position: absolute; right: 56px; top: 12px; z-index: 2; font-family: var(--mono); font-size: 12px; padding: 4px 8px; border-radius: 6px;
   background: color-mix(in srgb, var(--panel) 82%, transparent); border: 1px solid var(--line); pointer-events: none; font-variant-numeric: tabular-nums; }
 .hud b { font-weight: 500; color: var(--muted); display: inline-block; width: 5.5ch; }
+.yoshiHud { position: absolute; left: 12px; bottom: 12px; z-index: 2; display: grid; gap: 3px; max-width: 360px;
+  font-family: var(--mono); font-size: 11px; line-height: 1.35; pointer-events: none; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--panel) 84%, transparent); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.yoshiHud[hidden] { display: none; }
+.yoshiHud .yhHead { font-weight: 700; color: var(--value); }
+.yoshiHud .yhSw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .joy { position: absolute; left: 14px; bottom: 14px; z-index: 4; display: flex; align-items: flex-end; gap: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .joy[hidden] { display: none; }
 .joy .pad { width: 96px; height: 96px; border-radius: 50%; position: relative; background: rgba(0,0,0,.28); border: 2px solid rgba(255,255,255,.45); touch-action: none; }
@@ -481,6 +487,7 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
       </div>
     </div>
     <div class="hud" id="hud" aria-live="off"></div>
+    <div class="yoshiHud" id="yoshiHud" aria-live="off" hidden></div>
     <div class="fpsBox" id="fpsBox" aria-live="off" hidden></div>
     <div class="tasTag" id="tasTag" hidden>TAS</div>
     <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
@@ -696,14 +703,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796509909108"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796509909108"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796509909108"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796509909108"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796509909108"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796509909108"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796509909108"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796509909108"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796509985640"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796509985640"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796509985640"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796509985640"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796509985640"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796509985640"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796509985640"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796509985640"><\/script>');
 </script>
 <script>
 (() => {
@@ -8077,13 +8084,28 @@ void main() {
   }
   let yoshiOv = null;
   const _yZ = new THREE.Vector3(0, 0, 1), _yDir = new THREE.Vector3();
+  const YOSHI_TS_NAMES = ['IDLE', 'EXTENDING', 'GRABBED', 'RETRACTING', 'UNK4', 'UNK5', 'PULLING', 'PULLING_SLOW'];
   function updateYoshiOverlay(forceHide = false) {
     const trigOn = $('optTriggers') && $('optTriggers').checked;
     const hbOn = $('optHitboxes') && $('optHitboxes').checked;
     const yd = (!forceHide && (trigOn || hbOn) && gameLayer && gameLive && gameLayer.yoshiDebug) ? gameLayer.yoshiDebug() : null;
-    if (!yd) { if (yoshiOv) yoshiOv.root.visible = false; return; }
+    const yh = $('yoshiHud');
+    if (!yd) {
+      if (yoshiOv) yoshiOv.root.visible = false;
+      if (yh) yh.hidden = true;
+      return;
+    }
     if (!yoshiOv) {
       const root = new THREE.Group();
+      const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 28, 1, false);
+      cylGeo.translate(0, 0.5, 0);
+      const cylWire = new THREE.EdgesGeometry(cylGeo, 15);
+      const cylMats = trigMats(0x33ccff, false);
+      const cyl = new THREE.Group();
+      const cyb = new THREE.Mesh(cylGeo, cylMats.back); cyb.renderOrder = 20;
+      const cyf = new THREE.Mesh(cylGeo, cylMats.front); cyf.renderOrder = 21;
+      const cye = new THREE.LineSegments(cylWire, cylMats.edge); cye.renderOrder = 22;
+      cyl.add(cyb, cyf, cye);
       const ch = Math.cos(Math.PI / 3), cr = Math.sin(Math.PI / 3);
       const coneGeo = new THREE.ConeGeometry(cr, ch, 24, 1, true);
       coneGeo.translate(0, -ch / 2, 0);
@@ -8108,12 +8130,16 @@ void main() {
       const lineMat = new THREE.LineBasicMaterial({ color: 0xffe033, depthTest: false, transparent: true, opacity: 0.95 });
       const line = new THREE.Line(lineGeo, lineMat);
       line.renderOrder = 25; line.frustumCulled = false;
-      root.add(cone, grab, line);
+      root.add(cyl, cone, grab, line);
       scene.add(root);
-      yoshiOv = { root, cone, grab, line, linePos, lineGeo };
+      yoshiOv = { root, cyl, cone, grab, line, linePos, lineGeo };
     }
     const [tx, ty, tz] = yd.tip, [dx, dy, dz] = yd.dir;
-    const len = yd.tongueState === 1 ? 1000 : (yd.radius || 300);
+    const rad = yd.radius || 300, ht = yd.height || 500;
+    yoshiOv.cyl.position.set(tx, ty - ht * 0.5, tz);
+    yoshiOv.cyl.scale.set(rad, ht, rad);
+    yoshiOv.cyl.visible = !hbOn;
+    const len = yd.tongueState === 1 ? 1000 : rad;
     _yDir.set(dx, dy, dz);
     if (_yDir.lengthSq() > 1e-6) {
       _yDir.normalize();
@@ -8131,6 +8157,18 @@ void main() {
       yoshiOv.line.visible = true;
     } else yoshiOv.line.visible = false;
     yoshiOv.root.visible = true;
+    if (yh) {
+      const tsName = YOSHI_TS_NAMES[yd.tongueState] || String(yd.tongueState);
+      const tickStr = yd.tongueState === 1 ? ` (${yd.progress}/${yd.maxProgress}f)` : '';
+      const modeStr = yd.mounted ? 'Mounted · fruits + bottles/barrels/enemies' : 'Unmounted · 360° fruit auto-scan';
+      const tgtStr = yd.aborted ? 'Aborted (Seal / Basket in JP 1.0)' : yd.target ? `${yd.targetName || 'target'} · ${yd.dist.toFixed(0)}u (closest in cone)` : 'none in range';
+      yh.innerHTML =
+        `<div class="yhHead">Yoshi Tongue · ${tsName}${tickStr}</div>` +
+        `<div><span class="yhSw" style="background:#33ccff"></span>Search cyl: r=${Math.round(rad)} × h=${Math.round(ht)} (${yd.hits} hits)</div>` +
+        `<div><span class="yhSw" style="background:#33dd77"></span>60° cone (dot &gt; 0.5) · ${modeStr}</div>` +
+        `<div><span class="yhSw" style="background:#ffdd33"></span>Grab sphere: r=200 (wall stop r=50) · Target: ${tgtStr}</div>`;
+      yh.hidden = false;
+    }
   }
   // Model names over every placed object (its model key, else its class).
   function updateNames() {
@@ -9221,7 +9259,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796509909108';
+  const BUILD_STAMP = '1796509985640';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {
