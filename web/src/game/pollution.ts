@@ -268,16 +268,16 @@ export class Layer {
         const S = this.tasks.map((tasks, type) => ({ tasks, img: this.mgr.stampTex[type], clean: this.mgr.stampKind(type) === 0 })).filter((q) => q.tasks.length && q.img);
         const models = this.modelTasks;
         if (!S.length && !models.length) return;
-        if (models.length && S.every((q) => q.img!.raw && stampFormatOk(q.img!.raw.fmt)) && models.every((t) => t.m.gpu)) {
+        if (models.length && models.every((t) => t.m.gpu)) {
             // the view (makeWorldToPollutionMtx) times each draw matrix, as viewCalc concatenates them
             const s = P.inv, V = [s, 0, 0, fr(-this.minX * s), 0, 0, s, fr(-this.minZ * s), 0, 0, 0, 0];
             const md = models.map((t) => ({ gm: t.m.gpu!, draw: t.rows.map((r) => concat(V, r, new Array(12))) }));
-            drawLayerGpu(M, P.lw, P.lh, (x, z) => P.index(x, z), P.depth, this.unk48, md, S.map((q) => ({ tex: q.img!.raw!, clean: q.clean, tasks: q.tasks })),
+            drawLayerGpu(M, P.lw, P.lh, (x, z) => P.index(x, z), P.depth, this.unk48, md, [],
                 { step: (this.flags & FLAG_DECAY) ? 2 : this.changeDelta, threshold: this.changeThreshold });
             this.gpuDone = true;
-            return;
+        } else {
+            for (const t of models) drawModelStamp(this, t);
         }
-        for (const t of models) drawModelStamp(this, t);
         for (let type = 0; type < this.tasks.length; type++) {
             const list = this.tasks[type], img = this.mgr.stampTex[type];
             if (!img || !list.length) continue;
