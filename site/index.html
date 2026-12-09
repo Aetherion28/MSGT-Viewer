@@ -706,14 +706,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796851030651"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796851030651"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796851030651"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796851030651"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796851030651"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796851030651"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796851030651"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796851030651"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796851360300"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796851360300"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796851360300"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796851360300"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796851360300"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796851360300"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796851360300"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796851360300"><\/script>');
 </script>
 <script>
 (() => {
@@ -9277,7 +9277,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796851030651';
+  const BUILD_STAMP = '1796851360300';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {
@@ -10945,9 +10945,33 @@ void main() {
   function gameWanted() {
     return gameLayer && gameLayer.fs && objectsGroup ? objectsGroup.userData.scene : null;
   }
+  const _depthMats = {
+    [THREE.FrontSide]: new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, side: THREE.FrontSide }),
+    [THREE.BackSide]: new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, side: THREE.BackSide }),
+    [THREE.DoubleSide]: new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, side: THREE.DoubleSide }),
+  };
+  let _depthSwappedGroup = null, _depthSwappedOn = false;
+  function swapDepthMats(root, on) {
+    if (!root || (root === _depthSwappedGroup && on === _depthSwappedOn)) return;
+    _depthSwappedGroup = root; _depthSwappedOn = on;
+    root.traverse((o) => {
+      if (!o.isMesh || o.isSkinnedMesh) return;
+      if (on) {
+        if (o.userData._origMat !== undefined) return;
+        const m = o.material;
+        if (Array.isArray(m) || !m || m.transparent || m.alphaTest > 0 || m.depthWrite === false) return;
+        o.userData._origMat = m;
+        o.material = _depthMats[m.side] || _depthMats[THREE.FrontSide];
+      } else if (o.userData._origMat !== undefined) {
+        o.material = o.userData._origMat;
+        delete o.userData._origMat;
+      }
+    });
+  }
   function setGameLook(on) {
     const wire = $('optWire').checked;
     mapMaterials.forEach((m) => { if (m.colorWrite !== !on) m.colorWrite = !on; m.wireframe = wire && !on; });
+    swapDepthMats(mapGroup, on);
     const sky = mapGroup && mapGroup.userData.sky;
     if (sky && on) sky.visible = false;
     if (on) scene.background = null;
