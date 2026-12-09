@@ -281,39 +281,57 @@ export class Layer {
         for (let type = 0; type < this.tasks.length; type++) {
             const list = this.tasks[type], img = this.mgr.stampTex[type];
             if (!img || !list.length) continue;
+            const W = img.w, H = img.h, cleanType = this.mgr.stampKind(type) === 0;
+            if (cleanType && this.mCounter === 0) continue;
+            let zeroI = (img as any)._zeroI as boolean | undefined;
+            if (zeroI === undefined) {
+                zeroI = true;
+                for (let j = 0; j < img.i.length; j++) if (img.i[j] !== 0) { zeroI = false; break; }
+                (img as any)._zeroI = zeroI;
+            }
+            const skipClean = cleanType && zeroI;
+            const seenClean = skipClean && list.length > 8 ? new Set<number>() : null;
+            const imgA = img.a, imgI = img.i, depth = P.depth, pw = P.w, ph = P.h;
             for (const t of list) {
+                if (seenClean) {
+                    const key = ((t.x >> 1) & 0x3FF) | (((t.z >> 1) & 0x3FF) << 10) | ((t.size & 0x3FF) << 20);
+                    if (seenClean.has(key)) continue;
+                    seenClean.add(key);
+                }
                 // (u8) of the clamped depth window: the TEV's A0 / A1
                 const lo = Math.max(0, t.y - this.unk48) & 0xFF, hi = Math.min(255, t.y + this.unk48) & 0xFF;
                 // the quad's corners as s16 (the task's u16 x / z less or plus size / 2): a stamp centred
                 // just off the layer's low edge (its u16 texel wrapped) still reaches the edge texels
                 const half = t.size >> 1, x1 = s16(t.x - half), z1 = s16(t.z - half), x2 = s16(t.x + half), z2 = s16(t.z + half);
                 if (x2 <= x1 || z2 <= z1) continue;
-                const W = img.w, H = img.h, cleanType = this.mgr.stampKind(type) === 0;
-                let zeroI = (img as any)._zeroI as boolean | undefined;
-                if (zeroI === undefined) {
-                    zeroI = true;
-                    for (let j = 0; j < img.i.length; j++) if (img.i[j] !== 0) { zeroI = false; break; }
-                    (img as any)._zeroI = zeroI;
-                }
-                const skipClean = cleanType && zeroI;
-                for (let z = Math.max(0, z1); z < Math.min(P.h, z2); z++) {
+                const invZ = (H * 128) / (z2 - z1), invX = (W * 128) / (x2 - x1);
+                const zStart = z1 > 0 ? z1 : 0, zEnd = z2 < ph ? z2 : ph;
+                const xStart = x1 > 0 ? x1 : 0, xEnd = x2 < pw ? x2 : pw;
+                for (let z = zStart; z < zEnd; z++) {
                     // the stamp shape (TEX0: 0..1 over the quad) at the pixel centre, GX_LINEAR / CLAMP
                     // (the stamp BTIs' filter) in the 7-bit fixed point of Dolphin's TextureSampler
-                    const T = Math.trunc(((z + 0.5 - z1) / (z2 - z1)) * H * 128) - 64;
-                    const ft = T & 0x7F, t0 = clampI(T >> 7, H), t1 = clampI((T >> 7) + 1, H);
-                    for (let x = Math.max(0, x1); x < Math.min(P.w, x2); x++) {
-                        const k = P.index(x, z), hgt = P.depth[k];
+                    const T = Math.trunc((z + 0.5 - z1) * invZ) - 64;
+                    const ft = T & 0x7F, t0 = clampI(T >> 7, H) * W, t1 = clampI((T >> 7) + 1, H) * W;
+                    const wT0 = 128 - ft;
+                    for (let x = xStart; x < xEnd; x++) {
+                        const k = P.index(x, z);
                         if (skipClean && M[k] === 0) continue;
+                        const hgt = depth[k];
                         if (!(hgt > lo && hi > hgt)) continue;
-                        const S = Math.trunc(((x + 0.5 - x1) / (x2 - x1)) * W * 128) - 64;
+                        const S = Math.trunc((x + 0.5 - x1) * invX) - 64;
                         const fs = S & 0x7F, s0 = clampI(S >> 7, W), s1 = clampI((S >> 7) + 1, W);
-                        const w00 = (128 - fs) * (128 - ft), w10 = fs * (128 - ft), w01 = (128 - fs) * ft, w11 = fs * ft;
-                        const i00 = t0 * W + s0, i10 = t0 * W + s1, i01 = t1 * W + s0, i11 = t1 * W + s1;
-                        const a = (img.a[i00] * w00 + img.a[i10] * w10 + img.a[i01] * w01 + img.a[i11] * w11) >> 14;
+                        const wS0 = 128 - fs;
+                        const w00 = wS0 * wT0, w10 = fs * wT0, w01 = wS0 * ft, w11 = fs * ft;
+                        const i00 = t0 + s0, i10 = t0 + s1, i01 = t1 + s0, i11 = t1 + s1;
+                        const a = (imgA[i00] * w00 + imgA[i10] * w10 + imgA[i01] * w01 + imgA[i11] * w11) >> 14;
                         if (!a) continue;
-                        const c = cleanType ? (img.i[i00] * w00 + img.i[i10] * w10 + img.i[i01] * w01 + img.i[i11] * w11) >> 14 : 255;
-                        // GX_BL_SRCALPHA / INVSRCALPHA in 8 bits
-                        M[k] = (c * a + M[k] * (255 - a) + 127) / 255 | 0;
+                        if (skipClean) {
+                            M[k] = (M[k] * (255 - a) + 127) / 255 | 0;
+                        } else {
+                            const c = cleanType ? (imgI[i00] * w00 + imgI[i10] * w10 + imgI[i01] * w01 + imgI[i11] * w11) >> 14 : 255;
+                            // GX_BL_SRCALPHA / INVSRCALPHA in 8 bits
+                            M[k] = (c * a + M[k] * (255 - a) + 127) / 255 | 0;
+                        }
                     }
                 }
             }
