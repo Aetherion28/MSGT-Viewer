@@ -1929,7 +1929,7 @@ export class GameLayer {
         this.camera.worldMatrixUpdated();
         this.camera.fovY = (cam.fov * Math.PI) / 180;
         this.camera.aspect = cam.aspect;
-        this.camera.setClipPlanes(cam.near, cam.far);
+        this.camera.setClipPlanes(cam.near, Infinity);
         let _pt = performance.now();
         this.viewCam = cam;
         this.syncSim(sim, group);
