@@ -1408,11 +1408,12 @@ document.write('<script src="' + V2 + 'hud.js"><\/script>');
   function lruGet(map, key) { const v = map.get(key); if (v !== undefined) { map.delete(key); map.set(key, v); } return v; }
   function lruSet(map, key, v, max) { map.delete(key); map.set(key, v); while (map.size > max) map.delete(map.keys().next().value); }
   let mapRequest = 0;
-  let stageLoadDepth = 0, stageLoadTok = 0, stageLoadPending = false;
+  let stageLoadDepth = 0, stageLoadTok = 0, stageLoadPending = false, stageLoadFrames = 0;
   function showStageLoad(area, label) {
     if (!gameLayer || !gameLayer.fs) return;
     stageLoadDepth++;
     stageLoadPending = true;
+    stageLoadFrames = 0;
     const tok = ++stageLoadTok;
     const el = $('stageLoad'), bg = $('stageLoadBg'), art = $('stageLoadArt'), sub = $('stageLoadSub');
     if (sub) sub.textContent = label || '';
@@ -1431,11 +1432,20 @@ document.write('<script src="' + V2 + 'hud.js"><\/script>');
   function syncStageLoad() {
     const el = $('stageLoad');
     if (!el || el.hidden) return;
-    if (stageLoadDepth > 0) return;
+    if (stageLoadDepth > 0) { stageLoadFrames = 0; return; }
     if (gameLayer && gameLayer.fs) {
       const want = gameWanted();
-      if (want && (gameLayer.scene !== want || !gameLayer.renderer || !gameLayer.drawn)) return;
+      if (!want) {
+        if (objectsKey && objectsFailed !== objectsKey) { stageLoadFrames = 0; return; }
+      } else if (!gameLayer.hasFailed(want)) {
+        if (gameLayer.loading || gameLayer.scene !== want || !gameLayer.renderer || !gameLayer.drawn) { stageLoadFrames = 0; return; }
+        if (livePad.active && livePad.runner) {
+          const R = livePad.runner;
+          if (R.loading || (R.pending && R.sceneName !== want) || !R.stage) { stageLoadFrames = 0; return; }
+        }
+      }
     }
+    if (++stageLoadFrames < 3) return;
     stageLoadPending = false;
     el.hidden = true;
   }
@@ -1451,7 +1461,7 @@ document.write('<script src="' + V2 + 'hud.js"><\/script>');
     if (main) { $('mapSelect').value = String(worldOfKey(routeKey)); fillEpisodes(routeKey); }
     loadObjects(entry, routeKey);
     if (main) dgStageChanged();
-    if (mapGroup && mapGroup.userData.id === id) return;
+    if (mapGroup && mapGroup.userData.id === id) { if (isMain) hideStageLoad(); return; }
     const request = ++mapRequest;
     let back = null;
     try {
@@ -1557,7 +1567,7 @@ document.write('<script src="' + V2 + 'hud.js"><\/script>');
       setWireframe($('optWire').checked);
       if (main) updateMapNotice();
       if (ghosts.length) update();   // thrown-object simulations need this stage's geometry
-      loadCollision(entry);
+      await loadCollision(entry);
       if (main && (!isFollow() || !ghosts.length)) frameView();
     } catch (err) {
       if (request === mapRequest && main) showNotice(err.message);
@@ -1750,7 +1760,7 @@ document.write('<script src="' + V2 + 'hud.js"><\/script>');
     if (objectsGroup) scene.remove(objectsGroup);
     objectsGroup = null; objList = []; objNodes = []; wireMeshes = []; objDyn = {}; objProtos = {}; objSpawn = null; objCams = { tools: {}, bck: {} }; objShineSrc = []; objTrig = [];
     const info = entry.objects;
-    if (!info || !info.scenes[routeKey]) { update(); return; }
+    if (!info || !info.scenes[routeKey]) { update(); if (main) hideStageLoad(); return; }
     let lib = lruGet(objLibCache, info.lib);
     if (!lib) {
       lib = fetchBinary(info.lib).then((buf) => new Promise((res, rej) => new THREE.GLTFLoader().parse(buf, '', async (g) => {
