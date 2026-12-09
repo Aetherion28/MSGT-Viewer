@@ -597,7 +597,10 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
       <label><input type="checkbox" id="optPath"> Show full route lines</label>
       <label title="The box of Mario's position, speed, animation and FLUDD in the view's corner"><input type="checkbox" id="optInfo"> Show info box</label>
       <label title="Frames drawn per second, and in live play the game frames run per second (the game runs at 30)"><input type="checkbox" id="optFps" checked> Show frame rate</label>
-      <label title="Record recent slow frames with the ghost time and a breakdown of what the viewer was doing"><input type="checkbox" id="optPerf"> Performance details</label>
+      <div class="optRow">
+        <label title="Record recent slow frames with the ghost time and a breakdown of what the viewer was doing"><input type="checkbox" id="optPerf"> Performance details</label>
+        <button type="button" id="perfCopy" class="tool" hidden title="Copy the FPS summary and performance details">Copy</button>
+      </div>
       <pre class="perfDebug" id="perfDebug" hidden>No stutters recorded.</pre>
       <label title="The coloured circle at each ghost's feet that tells ghosts apart"><input type="checkbox" id="optRing" checked> Show ghost circles</label>
       <label title="Only how Mario looks: the replay still uses Mario's own body and hit sizes. The other models come from your disc">Mario's model <select id="optSkin"><option value="mario">Mario</option><option value="shadow">Shadow Mario</option><option value="piantissimo">Il Piantissimo</option><option value="bigdaddy">Blooper-racing Pianta</option><option value="bowser">Bowser</option><option value="bowserjr">Bowser Jr.</option><option value="cataquack">Cataquack</option></select></label>
@@ -9345,6 +9348,7 @@ void main() {
     let any = false;
     const walk = (o) => {
       if (any || !o.visible) return;
+      if (gameLive && o === mapGroup) return;
       if (o.isMesh || o.isLine || o.isPoints || o.isSprite) { const M = o.material; if (Array.isArray(M) ? M.some((m) => m.colorWrite !== false && m.visible !== false) : M && M.colorWrite !== false && M.visible !== false) { any = true; return; } }
       const C = o.children; for (let i = 0; i < C.length && !any; i++) walk(C[i]);
     };
@@ -10242,7 +10246,16 @@ void main() {
   try { if (localStorage.getItem('ghostViewer.fps') === '0') $('optFps').checked = false; } catch (e) { }
   $('optFps').onchange = (e) => { try { localStorage.setItem('ghostViewer.fps', e.target.checked ? '1' : '0'); } catch (err) { } };
   try { $('optPerf').checked = localStorage.getItem('ghostViewer.perf') === '1'; } catch (e) { }
-  const showPerf = () => { $('perfDebug').hidden = !$('optPerf').checked; if ($('optPerf').checked) perfLastDraw = 0; };
+  const showPerf = () => { const on = $('optPerf').checked; $('perfDebug').hidden = !on; $('perfCopy').hidden = !on; if (on) perfLastDraw = 0; };
+  $('perfCopy').onclick = () => {
+    const fps = ($('fpsBox') && $('fpsBox').textContent || '').trim();
+    const dbg = ($('perfDebug') && $('perfDebug').textContent || '').trim();
+    const txt = fps ? fps + '\n' + dbg : dbg;
+    navigator.clipboard.writeText(txt).then(() => {
+      $('perfCopy').textContent = 'Copied';
+      setTimeout(() => { $('perfCopy').textContent = 'Copy'; }, 1500);
+    }).catch(() => {});
+  };
   $('optPerf').onchange = () => { showPerf(); try { localStorage.setItem('ghostViewer.perf', $('optPerf').checked ? '1' : '0'); } catch (e) { } };
   showPerf();
   $('optInfo').onchange = (e) => { try { localStorage.setItem('ghostViewer.infoBox', e.target.checked ? '1' : '0'); } catch (err) { } hudKey = null; };

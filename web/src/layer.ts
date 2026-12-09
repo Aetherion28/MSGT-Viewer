@@ -408,6 +408,8 @@ export class GameLayer {
     /** Drawing (else the viewer draws everything itself again). */
     public live = false;
     private proxiedMario = new Set<any>();
+    private proxiedRoots = new WeakSet<any>();
+    private boundChildren: any[] = [];
     private marios = new Map<any, MarioMirror>();
     private actorModels: J3DModelInstanceSimple[] = [];
     private dataCache = new Map<string, J3DModelData | null>();
@@ -735,16 +737,24 @@ export class GameLayer {
      * viewer adds later (thrown bombs, a Shine's copy) are picked up; removed ones dropped.
      */
     private syncGroup(group: any, mp: Record<string, Spec>) {
-        this.peachParasol = Object.values(mp || {}).some((sp) => sp && /^peach\/peach_parasol\.bmd$/.test(sp.f));
         const r = this.renderer!;
         if (this.boundGroup !== group) {
+            this.peachParasol = Object.values(mp || {}).some((sp) => sp && /^peach\/peach_parasol\.bmd$/.test(sp.f));
             this.dropMirrors(this.mirrors);
             const old = new Set(this.mirrors.map((m) => m.inst));
             this.mirrors = []; this.byObj.clear();
             this.actorModels = this.actorModels.filter((x) => !old.has(x));
             this.boundGroup = group;
+            this.boundChildren = [];
         }
         if (!group) return;
+        const ch = group.children;
+        if (ch && ch.length === this.boundChildren.length) {
+            let same = true;
+            for (let i = 0; i < ch.length; i++) if (ch[i] !== this.boundChildren[i]) { same = false; break; }
+            if (same) return;
+        }
+        this.boundChildren = ch ? ch.slice() : [];
         const seen = new Set<any>(), made: J3DModelInstanceSimple[] = [];
         group.traverse((o: any) => {
             // (the page's own copy of the goop layer (scene.bin's Pollution: the layer's .bmd with its
@@ -1567,7 +1577,7 @@ export class GameLayer {
         if (this.live === on) return;
         this.live = on;
         for (const mir of this.mirrors) for (const m of mir.proxied) m.colorWrite = !on;
-        if (!on) { for (const m of this.proxiedMario) m.colorWrite = true; this.proxiedMario.clear(); }
+        if (!on) { for (const m of this.proxiedMario) m.colorWrite = true; this.proxiedMario.clear(); this.proxiedRoots = new WeakSet(); this.boundChildren = []; }
     }
 
     /** Copy what the layer drew into a three.js texture (the viewer's screen copies for water and effects). */
@@ -1868,7 +1878,7 @@ export class GameLayer {
             mm.sync(mo.rig, mo.yoshi);
             if (mo.rig.surfGesso) this.surfRig = mo.rig;
             seen.add(mo.key);
-            const proxy = (root: any) => root && root.traverse((x: any) => { if (x.isMesh) for (const m of [].concat(x.material) as any[]) { if (m.colorWrite) m.colorWrite = false; this.proxiedMario.add(m); } });
+            const proxy = (root: any) => { if (!root || this.proxiedRoots.has(root)) return; this.proxiedRoots.add(root); root.traverse((x: any) => { if (x.isMesh) for (const m of [].concat(x.material) as any[]) { if (m.colorWrite) m.colorWrite = false; this.proxiedMario.add(m); } }); };
             proxy(mo.rig.root);
             if (mo.yoshi) proxy(mo.yoshi.root);
         }
