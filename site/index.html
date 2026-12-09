@@ -703,14 +703,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796512226569"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796512226569"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796512226569"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796512226569"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796512226569"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796512226569"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796512226569"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796512226569"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796849145705"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796849145705"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796849145705"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796849145705"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796849145705"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796849145705"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796849145705"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796849145705"><\/script>');
 </script>
 <script>
 (() => {
@@ -6389,7 +6389,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1796512226569"><\/script>');
     }
     if (p && isGcAdapter(p)) { if (B(12)) bits |= 0x8; if (B(13)) bits |= 0x4; if (B(14)) bits |= 0x1; if (B(15)) bits |= 0x2; }
     // the keyboard (Controls dialog): its stick at full tilt (or the walk key's half), its L / R full presses
-    {
+    if (cameraMode === 'follow' || cameraMode === 'fixed') {
       const K = CTRL.key, d = (k) => !!K[k] && keysDown.has(K[k]);
       for (const [k, bit] of Object.entries(CTRL_BITS)) if (d(k)) bits |= bit;
       const t = d('walk') ? 45 : 100;
@@ -8862,6 +8862,7 @@ void main() {
 
   function setCameraMode(mode) {
     cameraMode = mode;
+    if (mode !== 'free' && mode !== 'top') heldKeys.clear();
     ['Follow', 'Fixed', 'Free', 'Top'].forEach((m) => $('cam' + m).setAttribute('aria-pressed', String(mode === m.toLowerCase())));
     if (mode === 'top') {
       const c = leadPosition() || (mapBounds ? mapBounds.getCenter(new THREE.Vector3()) : new THREE.Vector3());
@@ -9271,7 +9272,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796512226569';
+  const BUILD_STAMP = '1796849145705';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {
@@ -9548,7 +9549,7 @@ void main() {
     }
     // (the hidden gamepad mode: the live sim's camera)
     // (in a cutscene: drawn between the last two frames' views, by the time since the last was due: runner.ts LiveRunner.view)
-    const lv = livePad.active && livePad.runner ? livePad.runner.view(livePad.clock * 29.97) : null;
+    const lv = livePad.active && livePad.runner && cameraMode === 'follow' ? livePad.runner.view(livePad.clock * 29.97) : null;
     if (!lv) livePad.ease = null;
     { const u = lv && lv.up ? lv.up : [0, 1, 0]; if (camera.up.x !== u[0] || camera.up.y !== u[1] || camera.up.z !== u[2]) camera.up.set(u[0], u[1], u[2]).normalize(); }   // (a demo camera's roll)
     if (lv && !debugView) {   // (setView holds the view in live play too)
@@ -10558,7 +10559,7 @@ void main() {
   const typingIn = (el) => el && el.closest && el.closest('input, select, textarea, dialog');
   window.addEventListener('keydown', (e) => {
     fastMove = e.shiftKey;
-    if (MOVE_KEYS[e.code] && !livePad.active && !typingIn(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (MOVE_KEYS[e.code] && (!livePad.active || cameraMode === 'free' || cameraMode === 'top') && !typingIn(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       heldKeys.add(e.code); e.preventDefault();
       if (isFollow()) setCameraMode('free');
     }
