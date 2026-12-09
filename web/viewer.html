@@ -9432,7 +9432,10 @@ void main() {
   function ensureDepth() {
     if (depthDrawn) return;
     depthDrawn = true;
+    const og = gameLive && objectsGroup && objectsGroup.visible;
+    if (og) objectsGroup.visible = false;
     const _t = performance.now(); renderer.render(scene, camera); perfAcc.three += performance.now() - _t;
+    if (og) objectsGroup.visible = true;
   }
   // whether anything visible in the scene draws colour (the depth-only stage, objects and Mario don't)
   function sceneHasColour() {
