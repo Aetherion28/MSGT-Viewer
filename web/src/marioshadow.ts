@@ -60,8 +60,8 @@ function volumeMaterials(inst: J3DModelInstanceSimple, back: boolean) {
     for (const mi of inst.materialInstances) {
         const mb = new GXMaterialBuilder(back ? 'MarioShadowBack' : 'MarioShadowFront');
         passClr(mb);
-        mb.setCullMode(back ? GX.CullMode.FRONT : GX.CullMode.BACK);
-        mb.setZMode(true, GX.CompareType.GEQUAL, false);
+        mb.setCullMode(back ? GX.CullMode.BACK : GX.CullMode.FRONT);
+        mb.setZMode(true, GX.CompareType.LEQUAL, false);
         mb.setBlendMode(back ? GX.BlendMode.BLEND : GX.BlendMode.SUBTRACT, GX.BlendFactor.ONE, GX.BlendFactor.ONE);
         mb.setColorUpdate(false); mb.setAlphaUpdate(true);
         const me = mi.materialData.material;
@@ -104,8 +104,8 @@ export class MarioShadow {
         for (const back of [true, false]) {
             const mb = new GXMaterialBuilder(back ? 'SquareShadowBack' : 'SquareShadowFront');
             passClr(mb);
-            mb.setCullMode(back ? GX.CullMode.FRONT : GX.CullMode.BACK);
-            mb.setZMode(true, GX.CompareType.GEQUAL, false);
+            mb.setCullMode(back ? GX.CullMode.BACK : GX.CullMode.FRONT);
+            mb.setZMode(true, GX.CompareType.LEQUAL, false);
             mb.setBlendMode(back ? GX.BlendMode.BLEND : GX.BlendMode.SUBTRACT, GX.BlendFactor.ONE, GX.BlendFactor.ONE);
             mb.setColorUpdate(false); mb.setAlphaUpdate(true);
             mb.setUsePnMtxIdx(false);
