@@ -9243,6 +9243,8 @@ void main() {
     const gap = perfLastDraw ? now - perfLastDraw : 0; perfLastDraw = now;
     if (gap <= 40 && work <= 33) return;
     const d = {}; for (const k in after) d[k] = after[k] - before[k];
+    if (!d.logic && lastSimMs) d.logic = lastSimMs;
+    lastSimMs = 0;
     const main = ghosts.find((g) => g.data && g.marker && g.marker.parent);
     const info = renderer.info.render;
     perfStutters.unshift({ at: perfTime(t), gap, work, d, stage: (mapGroup && mapGroup.userData.id) || 'none', ghost: main ? main.fileName : 'none', mode: livePad.active ? 'live' : playing ? 'playing' : 'paused', calls: info.calls, tris: info.triangles });
@@ -9371,7 +9373,7 @@ void main() {
     // at most 30 frames a second, the game's own rate, on a fixed 30 Hz schedule: a 60 Hz screen
     // draws every other refresh, and a 144 Hz one alternates 4 and 5 refreshes (30 a second on
     // average) rather than always waiting 5 (28.8)
-    if (now < nextDraw - 2) { requestAnimationFrame(loop); return; }
+    if (now < nextDraw - 4) { requestAnimationFrame(loop); return; }
     nextDraw = now - nextDraw > 1000 / 30 ? now + 1000 / 30 : nextDraw + 1000 / 30;
     loopFrame++;
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -9410,12 +9412,12 @@ void main() {
     requestAnimationFrame(loop);
     if (deferSim && !simQueued) { simQueued = true; simChannel.port2.postMessage(0); }
   }
-  let simDt = 0, simQueued = false, nextDraw = 0;
+  let simDt = 0, simQueued = false, nextDraw = 0, lastSimMs = 0;
   const simChannel = new MessageChannel();
   simChannel.port1.onmessage = () => {
     simQueued = false;
     const d = simDt; simDt = 0;
-    if (d) liveStep(d);
+    if (d) { const t0 = performance.now(); liveStep(d); lastSimMs = performance.now() - t0; }
   };
 
   // The stage's opening cutscene (TMarDirector STATE_UNK1: the "startcamera" demo camera, until the
