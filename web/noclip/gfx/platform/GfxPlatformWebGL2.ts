@@ -1328,9 +1328,12 @@ class GfxImplP_GL implements GfxSwapChain, GfxDevice {
 
     /** (queryProgramReady without KHR_parallel_shader_compile) the ms a frame may spend waiting on links */
     private static readonly COMPILE_BUDGET_MS = 12;
+    public compileBudgetMs = GfxImplP_GL.COMPILE_BUDGET_MS;
+    public pendingPrograms = 0;
     private _compileSpent = 0;
     public beginFrame(): void {
         this._compileSpent = 0;
+        this.pendingPrograms = 0;
     }
 
     public endFrame(): void {
@@ -1618,8 +1621,10 @@ class GfxImplP_GL implements GfxSwapChain, GfxDevice {
         if (program.compileState === GfxProgramCompileStateP_GL.NeedsCompile) {
             // Programs compile when first drawn, a few a frame: a stage's first frame used to compile
             // all of them (3.6 s in Firefox, which compiles while the page waits).
-            if (this._compileSpent > GfxImplP_GL.COMPILE_BUDGET_MS)
+            if (this._compileSpent > this.compileBudgetMs) {
+                this.pendingPrograms++;
                 return false;
+            }
             const t = performance.now();
             this._tryCompileProgram(program);
             this._compileSpent += performance.now() - t;
@@ -1633,7 +1638,7 @@ class GfxImplP_GL implements GfxSwapChain, GfxDevice {
                 // No async compilation (Firefox): finish the link now (the status read waits for it), but only
                 // while this frame's compile budget lasts; past it the program reports not ready, so the
                 // draws that may skip it do, and the compiling is spread over the next frames.
-                if (this._compileSpent > GfxImplP_GL.COMPILE_BUDGET_MS) {
+                if (this._compileSpent > this.compileBudgetMs) {
                     complete = false;
                 } else {
                     const t = performance.now();
@@ -1645,11 +1650,15 @@ class GfxImplP_GL implements GfxSwapChain, GfxDevice {
 
             if (complete)
                 this._programCompiled(program);
+            else
+                this.pendingPrograms++;
 
             return complete;
         }
 
-        return program.compileState === GfxProgramCompileStateP_GL.NeedsBind || program.compileState === GfxProgramCompileStateP_GL.ReadyToUse;
+        const ready = program.compileState === GfxProgramCompileStateP_GL.NeedsBind || program.compileState === GfxProgramCompileStateP_GL.ReadyToUse;
+        if (!ready) this.pendingPrograms++;
+        return ready;
     }
 
     public queryVendorInfo(): Readonly<GfxVendorInfo> {

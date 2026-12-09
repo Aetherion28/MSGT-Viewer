@@ -428,6 +428,10 @@ export class GameLayer {
     public specular = false;
     /** A frame has been drawn for the current scene. */
     public drawn = false;
+    /** Number of WebGL shader programs still compiling on the last drawn frame. */
+    public get shadersPending(): number { return ((this.device as any).pendingPrograms | 0); }
+    /** Raise the per-frame shader compile budget while the loading screen covers the canvas. */
+    public setLoadingCompile(on: boolean) { (this.device as any).compileBudgetMs = on ? 120 : 12; }
     /** The stage's game code (the enemies...), run alongside the ghost. */
     public sim: SimRunner | null = null;
     private simFiles: FileMap | null = null;
