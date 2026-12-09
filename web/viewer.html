@@ -8285,9 +8285,9 @@ void main() {
     }
     // Follow the objects (some move) and keep to those near the camera so it stays readable.
     const cp = camera.position;
+    if (objectsGroup) objectsGroup.updateMatrixWorld();
     nameGroup.children.forEach((sp) => {
       const n = sp.userData.node;
-      n.updateMatrixWorld();
       const e = n.matrixWorld.elements;
       sp.position.set(e[12], e[13] + 120 * Math.max(0.5, n.scale.y), e[14]);
       sp.visible = n.visible && sp.position.distanceToSquared(cp) < 6000 * 6000;
@@ -9485,7 +9485,7 @@ void main() {
       if (shown !== t || $('optSmooth').checked) { t = shown; update(); }
     } else playClock = null;
     // With no ghost loaded the stage still lives: its walkers run on their own clock.
-    if (!ghosts.length && objectsGroup) { idleClock += dt * QF_PER_SECOND; updateWalkers(); }
+    if (!ghosts.length && !livePad.active && objectsGroup) { idleClock += dt * QF_PER_SECOND; updateWalkers(); }
     pollPadStart();
     // Live play: the game frame is run right after this frame is drawn (in the time until the next
     // one, as the console runs a frame and shows it at the next vblank), so a frame's drawing and its

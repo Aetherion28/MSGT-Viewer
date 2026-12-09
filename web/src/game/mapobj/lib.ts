@@ -436,16 +436,34 @@ export class MapObjWave extends NameRef {
      * draw's geometry: the strips around Mario, as vertices [x, y, z, alpha, s0, t0, s1, t1]
      * (two per column: z0 then z1), one Float32Array per strip. For the viewer.
      */
+    private _strips: Float32Array[] = [];
+    private _sinX = new Float32Array(0);
+    private _sinZ = new Float32Array(0);
     drawStrips(): Float32Array[] {
-        const out: Float32Array[] = [], mp = this.world.mario.pos;
-        for (let zo = -this.unk14; zo <= fr(this.unk14 - this.unk1C); zo = fr(zo + this.unk1C)) {
-            const z0 = fr(zo + mp.z), z1 = fr(z0 + this.unk1C), v: number[] = [];
-            for (let xo = -this.unk14; xo <= fr(this.unk14 - this.unk1C); xo = fr(xo + this.unk1C)) {
-                const x = fr(xo + mp.x), a0 = this.getAlpha(zo, xo), a1 = this.getAlpha(fr(zo + this.unk1C), xo);
-                v.push(x, this.getWaveHeight(x, z0), z0, a0, fr(this.getStaticTexPos0(x) + this.unk6C), this.getStaticTexPos1(z0), this.getMoveTexPos0(x), this.getMoveTexPos1(z0));
-                v.push(x, this.getWaveHeight(x, z1), z1, a1, fr(this.getStaticTexPos0(x) + this.unk6C), this.getStaticTexPos1(z1), this.getMoveTexPos0(x), this.getMoveTexPos1(z1));
+        const mp = this.world.mario.pos, step = this.unk1C, half = this.unk14;
+        const lim = fr(half - step), invTau = fr(1 / 6.28318);
+        let n = 0;
+        for (let o = -half; o <= lim; o = fr(o + step)) n++;
+        if (!n) return [];
+        if (this._sinX.length < n) this._sinX = new Float32Array(n);
+        if (this._sinZ.length < n + 1) this._sinZ = new Float32Array(n + 1);
+        const sx = this._sinX, sz = this._sinZ;
+        for (let i = 0, xo = -half; i < n; i++, xo = fr(xo + step)) sx[i] = fr(this.unk3C * mslSinf(FMA(this.unk24, fr(fr(xo + mp.x) * invTau), this.unk64)));
+        for (let j = 0, zo = -half; j <= n; j++, zo = fr(zo + step)) sz[j] = fr(this.unk40 * mslSinf(FMA(this.unk28, fr(fr(zo + mp.z) * invTau), this.unk68)));
+        const out = this._strips;
+        if (out.length !== n) { out.length = n; for (let j = 0; j < n; j++) out[j] = new Float32Array(n * 16); }
+        for (let j = 0, zo = -half; j < n; j++, zo = fr(zo + step)) {
+            const zo1 = fr(zo + step), z0 = fr(zo + mp.z), z1 = fr(z0 + step);
+            const t0s = this.getStaticTexPos1(z0), t1s = this.getStaticTexPos1(z1);
+            const t0m = this.getMoveTexPos1(z0), t1m = this.getMoveTexPos1(z1);
+            const hz0 = sz[j], hz1 = sz[j + 1];
+            let v = out[j]; if (v.length !== n * 16) v = out[j] = new Float32Array(n * 16);
+            for (let i = 0, xo = -half, p = 0; i < n; i++, xo = fr(xo + step)) {
+                const x = fr(xo + mp.x), s0 = fr(this.getStaticTexPos0(x) + this.unk6C), sm = this.getMoveTexPos0(x);
+                const hx = sx[i];
+                v[p++] = x; v[p++] = fr(hx + hz0); v[p++] = z0; v[p++] = this.getAlpha(zo, xo); v[p++] = s0; v[p++] = t0s; v[p++] = sm; v[p++] = t0m;
+                v[p++] = x; v[p++] = fr(hx + hz1); v[p++] = z1; v[p++] = this.getAlpha(zo1, xo); v[p++] = s0; v[p++] = t1s; v[p++] = sm; v[p++] = t1m;
             }
-            out.push(new Float32Array(v));
         }
         return out;
     }
