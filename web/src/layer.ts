@@ -508,7 +508,8 @@ export class GameLayer {
                 this.guideArc = this.fs.has(p) ? parseArchive(await this.fs.read(p), Yaz0.decompressSW) : null;
             }
             if (!this.guideArc) { this.guideUrls.set(area, null); return null; }
-            const f = this.guideArc.findFile(`guide_picture_${code}.bti`) || this.guideArc.findFile('guide_picture_00.bti');
+            const findBti = (n: string) => this.guideArc!.files.find((x) => x.name.toLowerCase() === n) || null;
+            const f = findBti(`guide_picture_${code}.bti`) || findBti('guide_picture_00.bti') || this.guideArc.files.find((x) => x.name.toLowerCase().startsWith('guide_picture_') && x.name.toLowerCase().endsWith('.bti')) || null;
             if (!f) { this.guideUrls.set(area, null); return null; }
             const tex = parseBTI(f.buffer.createTypedArray(Uint8Array));
             const c = document.createElement('canvas'); c.width = tex.w; c.height = tex.h;
@@ -521,12 +522,16 @@ export class GameLayer {
         } catch { this.guideUrls.set(area, null); return null; }
     }
 
+    private loadingPromise: Promise<void> | null = null;
     public async loadScene(name: string) {
         const fs = this.fs;
-        if (!fs || name === this.scene || name === this.loading || this.failedScenes.has(name)) return;
+        if (!fs || name === this.scene || this.failedScenes.has(name)) return;
+        if (name === this.loading && this.loadingPromise) return this.loadingPromise;
         if (!this.hasScene(name)) { this.destroyScene(); this.scene = name; return; }
         this.loading = name;
+        this.drawn = false;
         this.onStatus(`Loading ${name} from the disc…`);
+        const run = (async () => {
         try {
             const pre = this.prefetched.get(name);
             this.prefetched.delete(name);
@@ -617,7 +622,10 @@ export class GameLayer {
             const l0 = la && la.children[0];
             this.shadowLight = l0 ? [l0.x, l0.y, l0.z] : null;
         } catch (e) { if (this.fs === fs) this.failedScenes.add(name); this.onError(e); }
-        finally { if (this.loading === name) { this.loading = ''; this.onStatus(''); } }
+        finally { if (this.loading === name) { this.loading = ''; this.loadingPromise = null; this.onStatus(''); } }
+        })();
+        this.loadingPromise = run;
+        return run;
     }
 
     private destroyScene() {
