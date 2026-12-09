@@ -167,6 +167,15 @@ header .seg button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--trim
 #installDlg .installBody li { margin: 4px 0; }
 .discGate { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: var(--bg); }
 .discGate[hidden] { display: none; }
+.stageLoad { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; overflow: hidden; background: var(--bg); }
+.stageLoad[hidden] { display: none; }
+.stageLoadBg { position: absolute; inset: -16px; background-size: cover; background-position: center; filter: blur(10px) brightness(0.55) saturate(1.15); transform: scale(1.06); }
+.stageLoadBox { position: relative; z-index: 1; display: grid; justify-items: center; gap: 10px; padding: 18px 24px; border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 86%, transparent); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0,0,0,.45); text-align: center; }
+.stageLoadArt { width: 220px; height: 190px; border-radius: 8px; background-size: cover; background-position: center; border: 2px solid var(--trim); box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+.stageLoadArt[hidden] { display: none; }
+.stageLoadTitle { font-size: 17px; font-weight: 800; color: var(--value); letter-spacing: 0.02em; }
+.stageLoadSub { font-size: 12px; color: var(--muted); font-family: var(--mono); }
 .discGateBox { max-width: 460px; background: var(--panel); border: 0; border-radius: 6px; padding: 20px 22px; box-shadow: 0 0 0 2px var(--trim), 4px 5px 0 2px var(--drop); }
 .discGateBox h2 { color: var(--value); }
 .discGateBox h2 { margin: 0 0 8px; font-size: 18px; }
@@ -486,6 +495,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
         <p class="discGateNote"><a href="legal.html">Legal notice</a> · <a class="reportLink" href="https://github.com/Aetherion28/MSGT-Viewer/issues/new" target="_blank" rel="noopener noreferrer">Report a problem</a></p>
       </div>
     </div>
+    <div class="stageLoad" id="stageLoad" hidden aria-live="polite">
+      <div class="stageLoadBg" id="stageLoadBg"></div>
+      <div class="stageLoadBox">
+        <div class="stageLoadArt" id="stageLoadArt" hidden></div>
+        <div class="stageLoadTitle" id="stageLoadTitle">Loading stage…</div>
+        <div class="stageLoadSub" id="stageLoadSub"></div>
+      </div>
+    </div>
     <div class="hud" id="hud" aria-live="off"></div>
     <div class="yoshiHud" id="yoshiHud" aria-live="off" hidden></div>
     <div class="fpsBox" id="fpsBox" aria-live="off" hidden></div>
@@ -706,14 +723,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796851661121"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796851661121"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796851661121"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796851661121"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796851661121"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796851661121"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796851661121"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796851661121"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796853991738"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796853991738"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796853991738"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796853991738"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796853991738"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796853991738"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796853991738"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796853991738"><\/script>');
 </script>
 <script>
 (() => {
@@ -1391,9 +1408,32 @@ document.write('<script src="' + V2 + 'hud.js?v=1796851661121"><\/script>');
   function lruGet(map, key) { const v = map.get(key); if (v !== undefined) { map.delete(key); map.set(key, v); } return v; }
   function lruSet(map, key, v, max) { map.delete(key); map.set(key, v); while (map.size > max) map.delete(map.keys().next().value); }
   let mapRequest = 0;
+  let stageLoadDepth = 0, stageLoadTok = 0;
+  function showStageLoad(area, label) {
+    if (!gameLayer || !gameLayer.fs) return;
+    stageLoadDepth++;
+    const tok = ++stageLoadTok;
+    const el = $('stageLoad'), bg = $('stageLoadBg'), art = $('stageLoadArt'), sub = $('stageLoadSub');
+    if (sub) sub.textContent = label || '';
+    if (el) el.hidden = false;
+    if (gameLayer.guideArt) {
+      gameLayer.guideArt(area).then((url) => {
+        if (tok !== stageLoadTok || !url) return;
+        if (bg) bg.style.backgroundImage = `url(${url})`;
+        if (art) { art.style.backgroundImage = `url(${url})`; art.hidden = false; }
+      }).catch(() => {});
+    }
+  }
+  function hideStageLoad() {
+    stageLoadDepth = Math.max(0, stageLoadDepth - 1);
+    if (stageLoadDepth === 0) { const el = $('stageLoad'); if (el) el.hidden = true; }
+  }
   async function loadMap(id, routeKey) {
     const entry = maps.find((m) => m.id === id);
     if (!entry) return;
+    const isMain = stageCtx === mainCtx;
+    const areaNum = routeKey ? Number(String(routeKey).split(':')[0]) : (entry.area ?? 1);
+    if (isMain) showStageLoad(Number.isFinite(areaNum) ? areaNum : 1, entry.name || id);
     const myCtx = stageCtx, main = myCtx === mainCtx;   // the comparison view's right half has its own stage
     currentMap = id;
     if (!routeKey || !entry.routes.some(([a, e]) => `${a}:${e}` === routeKey)) routeKey = `${entry.routes[0][0]}:${entry.routes[0][1]}`;
@@ -1510,7 +1550,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1796851661121"><\/script>');
       if (main && (!isFollow() || !ghosts.length)) frameView();
     } catch (err) {
       if (request === mapRequest && main) showNotice(err.message);
-    } finally { if (back) back(); }
+    } finally { if (back) back(); if (isMain) hideStageLoad(); }
   }
 
   // ---------------------------------------------------------------- stage objects
@@ -1693,6 +1733,8 @@ document.write('<script src="' + V2 + 'hud.js?v=1796851661121"><\/script>');
   async function loadObjects(entry, routeKey) {
     const key = entry.id + '|' + routeKey, myCtx = stageCtx, main = myCtx === mainCtx;
     if (key === objectsKey) return;
+    const areaNum = routeKey ? Number(String(routeKey).split(':')[0]) : (entry.area ?? 1);
+    if (main) showStageLoad(Number.isFinite(areaNum) ? areaNum : 1, entry.name || entry.id);
     objectsKey = key; objectsFailed = '';
     if (objectsGroup) scene.remove(objectsGroup);
     objectsGroup = null; objList = []; objNodes = []; wireMeshes = []; objDyn = {}; objProtos = {}; objSpawn = null; objCams = { tools: {}, bck: {} }; objShineSrc = []; objTrig = [];
@@ -1861,10 +1903,19 @@ document.write('<script src="' + V2 + 'hud.js?v=1796851661121"><\/script>');
       scene.add(group);
       ghosts.forEach((g) => { computePickups(g); computeCarry(g); });
       update();
+      if (main && gameLayer && gameLayer.fs) {
+        const want = gameWanted();
+        if (want && gameLayer.scene !== want) await gameLayer.loadScene(want);
+        if (key === objectsKey) {
+          swapDepthMats(mapGroup, true);
+          for (let k = 0; k < 4; k++) warmFx();
+          try { renderer.compile(scene, camera); } catch (e) { }
+        }
+      }
     } catch (err) {
       console.error(err);
       if (main) { objectsFailed = key; showNotice(`This episode's objects could not be loaded${/zstd|compress|incomplete|isn't on the disc/i.test(err && err.message) ? ': the disc image is damaged' : ''}.`); }
-    } finally { if (back) back(); }
+    } finally { if (back) back(); if (main) hideStageLoad(); }
   }
 
   // ---------------------------------------------------------------- carried and thrown actors
@@ -9235,7 +9286,7 @@ void main() {
   // the address, also where each frame's time went (the [slow frame] console line has the same split)
   const fpsMeter = { t0: 0, n: 0, g0: 0 };
   const PERF_DETAIL = /[?&]perf\b/.test(location.search);
-  var perfAcc = { sim: 0, game: 0, three: 0, loop: 0 };
+  var perfAcc = { sim: 0, game: 0, three: 0, water: 0, jpa: 0, trig: 0, loop: 0 };
   const perfStutters = [];
   let perfLastDraw = 0;
   const perfOn = () => !!($('optPerf') && $('optPerf').checked);
@@ -9252,10 +9303,18 @@ void main() {
     lastSimMs = 0;
     const main = ghosts.find((g) => g.data && g.marker && g.marker.parent);
     const info = renderer.info.render;
-    perfStutters.unshift({ at: perfTime(t), gap, work, d, stage: (mapGroup && mapGroup.userData.id) || 'none', ghost: main ? main.fileName : 'none', mode: livePad.active ? 'live' : playing ? 'playing' : 'paused', calls: info.calls, tris: info.triangles });
+    const progs = renderer.info.programs ? renderer.info.programs.length : 0;
+    const drops = livePad.active && livePad.runner && livePad.runner.stage && livePad.runner.stage.world && livePad.runner.stage.world.water ? livePad.runner.stage.world.water.count : 0;
+    perfStutters.unshift({ at: perfTime(t), gap, work, d, progs, drops, stage: (mapGroup && mapGroup.userData.id) || 'none', ghost: main ? main.fileName : 'none', mode: livePad.active ? 'live' : playing ? 'playing' : 'paused', calls: info.calls, tris: info.triangles });
     perfStutters.length = Math.min(perfStutters.length, 12);
     const box = $('perfDebug');
-    box.textContent = perfStutters.map((x, i) => `${i + 1}. ghost ${x.at} · gap ${x.gap.toFixed(1)} ms · work ${x.work.toFixed(1)} ms\n   logic ${x.d.logic.toFixed(1)}, draw ${x.d.draw.toFixed(1)} (sync ${x.d.sync.toFixed(1)}, shadows ${x.d.shadows.toFixed(1)}, objects ${x.d.objects.toFixed(1)}, render ${x.d.submit.toFixed(1)}), overlay ${x.d.overlay.toFixed(1)} ms\n   ${x.mode} · stage ${x.stage} · ${x.calls} calls / ${x.tris} triangles · ${x.ghost}`).join('\n');
+    box.textContent = perfStutters.map((x, i) => {
+      const ovTot = x.d.overlay + (x.d.water || 0) + (x.d.jpa || 0) + (x.d.trig || 0);
+      const shDelta = x.d.progs ? ` (+${x.d.progs} new!)` : '';
+      return `${i + 1}. ghost ${x.at} · gap ${x.gap.toFixed(1)} ms · work ${x.work.toFixed(1)} ms · shaders ${x.progs}${shDelta} · drops ${x.drops}\n` +
+        `   logic ${x.d.logic.toFixed(1)}, draw ${x.d.draw.toFixed(1)} (sync ${x.d.sync.toFixed(1)}, shadows ${x.d.shadows.toFixed(1)}, obj ${x.d.objects.toFixed(1)}, prep ${x.d.prepare.toFixed(1)}, submit ${x.d.submit.toFixed(1)})\n` +
+        `   overlay ${ovTot.toFixed(1)} (depth ${x.d.overlay.toFixed(1)}, water ${(x.d.water || 0).toFixed(1)}, jpa ${(x.d.jpa || 0).toFixed(1)}, trig ${(x.d.trig || 0).toFixed(1)}) · ${x.mode} · ${x.stage} · ${x.calls}c/${x.tris}t`;
+    }).join('\n');
   }
   function fpsTick(now) {
     const el = $('fpsBox'); if (!el) return;
@@ -9276,13 +9335,13 @@ void main() {
         lights: RP ? RP.lights : 0, prepare: RP ? RP.prepare : 0, submit: RP ? RP.execute : 0 });
       if (RP) RP.lights = RP.prepare = RP.execute = 0;
       if (G) G.sync = G.shadow = G.objects = G.gpu = 0;
-      perfAcc.sim = perfAcc.game = perfAcc.three = perfAcc.loop = 0;
+      perfAcc.sim = perfAcc.game = perfAcc.three = perfAcc.water = perfAcc.jpa = perfAcc.trig = perfAcc.loop = 0;
       fpsMeter.t0 = now; fpsMeter.n = 0; fpsMeter.g0 = livePad.frames;
     }
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796851661121';
+  const BUILD_STAMP = '1796853991738';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {
@@ -9365,7 +9424,7 @@ void main() {
   // the timers' running totals, and the game frames run (the bench's per-frame breakdown)
   function perfSnap() {
     const G = gameLayer && gameLayer.perf, R = gameLayer && gameLayer.renderer && gameLayer.renderer.perf;
-    return { logic: perfAcc.sim, draw: perfAcc.game, overlay: perfAcc.three, steps: livePad.frames, sync: G ? G.sync : 0, shadows: G ? G.shadow : 0, objects: G ? G.objects : 0,
+    return { logic: perfAcc.sim, draw: perfAcc.game, overlay: perfAcc.three, water: perfAcc.water, jpa: perfAcc.jpa, trig: perfAcc.trig, progs: renderer.info.programs ? renderer.info.programs.length : 0, steps: livePad.frames, sync: G ? G.sync : 0, shadows: G ? G.shadow : 0, objects: G ? G.objects : 0,
       lights: R ? R.lights : 0, prepare: R ? R.prepare : 0, submit: R ? R.execute : 0 };
   }
   function adaptResolution() {
@@ -9580,11 +9639,10 @@ void main() {
       if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     }
     if (mapGroup && mapGroup.userData.sky) mapGroup.userData.sky.position.copy(camera.position);
-    updateTriggers();
+    { const _t = performance.now(); updateTriggers(); perfAcc.trig += performance.now() - _t; }
     updateNames();
     const drawn = gameFrame();
-    updateHitboxes(!drawn);
-    updateYoshiOverlay(!drawn);
+    { const _t = performance.now(); updateHitboxes(!drawn); updateYoshiOverlay(!drawn); perfAcc.trig += performance.now() - _t; }
     if (!splitOn() || layerSlot === 0) audioFrame();
     // (v2 draws with the game from the user's disc only: until the stage is up, nothing)
     if (!drawn) {
@@ -9601,8 +9659,8 @@ void main() {
     // (nothing in the scene writes colour, no water drops, no particles) the pass is left out)
     depthDrawn = false;
     if (sceneHasColour()) ensureDepth();
-    drawWater();
-    drawJpa();
+    { const _t = performance.now(); drawWater(); perfAcc.water += performance.now() - _t; }
+    { const _t = performance.now(); drawJpa(); perfAcc.jpa += performance.now() - _t; }
     if (!depthDrawn) renderer.clear();
     drawShineOverlay(sgDm, t);
     hudFrame();

@@ -44,6 +44,8 @@ import { grassManager, MapObjGrassManager } from './game/mapobj/view.js';
 import { setVtxPositions } from './vtxpos.js';
 import { BTI, BTIData } from '../noclip/Common/JSYSTEM/JUTTexture.js';
 import { MantaShadowQuads, mantaVolumeMaterials, setMantaVolumeAlpha } from './mantashadow.js';
+import { localizedPath } from './disclang.js';
+import { parseBTI } from './hud/gx.js';
 import { MarioShadow } from './marioshadow.js';
 import { BossMantaManager } from './game/enemies/bossmanta.js';
 import { MapWireConst, CubeManager } from './game/mapwire.js';
@@ -433,6 +435,8 @@ export class GameLayer {
     private simPlaces = new Set<string>();
     /** the goop layers' models (TPollutionLayer: map/pollution/pollutionNN.bmd, texture 0 the goop map) */
     private goop: { stage: any; frame: number; insts: (J3DModelInstanceSimple | null)[]; bufs: { last: Uint8Array; rgba: Uint8Array; sent: boolean }[] } | null = null;
+    private guideArc: RARC.JKRArchive | null | undefined = undefined;
+    private guideUrls = new Map<number, string | null>();
 
     constructor(public canvas: HTMLCanvasElement) {
         const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: false, depth: false, stencil: false });
@@ -491,6 +495,32 @@ export class GameLayer {
     /** Scenes that failed to load from this disc: not tried again every frame (each try would show its error again). */
     private failedScenes = new Set<string>();
     public hasFailed(name: string) { return this.failedScenes.has(name); }
+    /** Decodes a stage's postcard artwork (guide_picture_XX.bti) from the user's disc guide.szs. */
+    public async guideArt(area: number): Promise<string | null> {
+        if (!this.fs) return null;
+        const pic: Record<number, string> = { 0: '00', 1: '00', 2: '02', 3: '03', 4: '04', 5: '09', 6: '06', 7: '06', 8: '08', 9: '07', 52: '10' };
+        const code = pic[area] || '00';
+        if (this.guideUrls.has(area)) return this.guideUrls.get(area) || null;
+        try {
+            if (this.guideArc === undefined) {
+                let p = localizedPath(this.fs, 'data/guide.szs');
+                if (!this.fs.has(p) && this.fs.has('data/guide_jp.szs')) p = 'data/guide_jp.szs';
+                this.guideArc = this.fs.has(p) ? parseArchive(await this.fs.read(p), Yaz0.decompressSW) : null;
+            }
+            if (!this.guideArc) { this.guideUrls.set(area, null); return null; }
+            const f = this.guideArc.findFile(`guide_picture_${code}.bti`) || this.guideArc.findFile('guide_picture_00.bti');
+            if (!f) { this.guideUrls.set(area, null); return null; }
+            const tex = parseBTI(f.buffer.createTypedArray(Uint8Array));
+            const c = document.createElement('canvas'); c.width = tex.w; c.height = tex.h;
+            const ctx = c.getContext('2d');
+            if (!ctx) return null;
+            ctx.putImageData(new ImageData(new Uint8ClampedArray(tex.rgba), tex.w, tex.h), 0, 0);
+            const url = c.toDataURL('image/png');
+            this.guideUrls.set(area, url);
+            return url;
+        } catch { this.guideUrls.set(area, null); return null; }
+    }
+
     public async loadScene(name: string) {
         const fs = this.fs;
         if (!fs || name === this.scene || name === this.loading || this.failedScenes.has(name)) return;
