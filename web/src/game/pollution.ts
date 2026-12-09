@@ -247,19 +247,20 @@ export class Layer {
     // ---------------------------------------------------------------- the frame's GPU pass
     /** drawPollutionLayer: residue under the threshold fades by the step (UNK7: above it grows; decaying: all fades). */
     private fade() {
-        // (returns the texels left above 0: the pass's count)
+        // (returns the texels left above 0 and whether any texel actually changed)
         const M = this.map, n = M.length;
         let z = 0;
+        let changed = false;
         if (this.type === POLLUTION_TYPE.UNK7) {
             const th = this.changeThreshold, st = (this.flags & FLAG_DECAY) ? 2 : this.changeDelta;
-            for (let k = 0; k < n; k++) { const c = M[k]; if (th > c) { if (c) z++; continue; } const v = c + st; M[k] = v > 255 ? 255 : v; z++; }
+            for (let k = 0; k < n; k++) { const c = M[k]; if (th > c) { if (c) z++; continue; } const v = c + st > 255 ? 255 : c + st; if (v !== c) { M[k] = v; changed = true; } z++; }
         } else if (this.flags & FLAG_DECAY) {
-            for (let k = 0; k < n; k++) { const v = M[k] - 2; if (v > 0) { M[k] = v; z++; } else M[k] = 0; }
+            for (let k = 0; k < n; k++) { const c = M[k]; if (!c) continue; const v = c - 2; if (v > 0) { M[k] = v; z++; } else M[k] = 0; changed = true; }
         } else {
             const th = this.changeThreshold, st = this.changeDelta;
-            for (let k = 0; k < n; k++) { const c = M[k]; if (th > c) { const v = c - st; if (v > 0) { M[k] = v; z++; } else M[k] = 0; } else z++; }
+            for (let k = 0; k < n; k++) { const c = M[k]; if (!c) continue; if (th > c) { const v = c - st; if (v > 0) { M[k] = v; z++; } else M[k] = 0; changed = true; } else z++; }
         }
-        return z;
+        return { z, changed };
     }
     /** drawTexStamp / doTask: each stamp a quad of its shape, where the depth map is within unk48 of the stamp's. */
     private stamps() {
@@ -343,16 +344,36 @@ export class Layer {
      * black) puts back a black texture: see countPixels.
      */
     private gpuDone = false;
+    private settled = false;
+    private clearedOff = false;
+    private settledKey = -1;
+    public changedThisFrame = true;
     countTexDegree() {
-        if (!this.counterOn) { this.map.fill(0); this.dirty = true; return; }
+        if (!this.counterOn) {
+            this.settled = false;
+            if (!this.clearedOff) { this.map.fill(0); this.dirty = true; this.clearedOff = true; this.changedThisFrame = true; }
+            else this.changedThisFrame = false;
+            return;
+        }
+        this.clearedOff = false;
+        const hasTasks = this.modelTasks.length > 0 || this.tasks.some((q) => q.length > 0);
+        const key = (this.flags & 0xFF) | ((this.changeThreshold & 0xFF) << 8) | ((this.changeDelta & 0xFF) << 16);
+        if (this.settled && !hasTasks && this.settledKey === key && this.mCounter >= 0) {
+            this.changedThisFrame = false;
+            return;
+        }
         // drawPollutionLayer: the faded texture, drawn 1:1 into the EFB, counted (GXReadPixMetric's
         // clr_pixels_in: the pixels past the alpha test GREATER 0, i.e. the texels the fade leaves
         // above 0) before the frame's stamps go on
-        this.mCounter = pixMetric(this.fade(), 2);
+        const { z, changed } = this.fade();
+        this.mCounter = pixMetric(z, 2);
         this.gpuDone = false;
-        this.stamps();
+        if (hasTasks) this.stamps();
         if (this.modelTasks.length) this.cleanProhibitArea();
-        this.dirty = true;
+        this.settled = !changed && !hasTasks;
+        this.settledKey = key;
+        this.changedThisFrame = changed || hasTasks;
+        if (this.changedThisFrame) this.dirty = true;
     }
     /** cleanProhibitArea: after model stamps, texels whose height map is over 200 (no ground) go clean. */
     cleanProhibitArea() { const d = this.pos.depth, M = this.map; for (let k = 0; k < M.length; k++) if (d[k] > 200) M[k] = 0; }
@@ -961,7 +982,7 @@ export class Pollution {
     draw() {
         // PerformList PollutionCountObj (the objects, over the textures as the last frame left them),
         // then PollutionCountLayer (each layer's fade, count, stamps)
-        for (const o of this.counterObjs) o.mCounter = countObjDegree(o, this.files);
+        for (const o of this.counterObjs) if (o.mCounter === 0xFFFFFFFF || o.layer.changedThisFrame) o.mCounter = countObjDegree(o, this.files);
         for (const L of this.layers) L.countTexDegree();
         for (const L of this.layers) { for (const q of L.tasks) q.length = 0; L.modelTasks.length = 0; }
         this.taskNum.fill(0);
