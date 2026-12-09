@@ -706,14 +706,14 @@ dialog.browse::backdrop { background: rgba(0,0,0,.45); }
 <script src="vendor/three/GLTFLoader.js"></script>
 <script src="vendor/three/SkeletonUtils.js"></script>
 <script>
-document.write('<script src="' + V2 + 'ghost.js?v=1796851360300"><\/script>');
-document.write('<script src="' + V2 + 'mario_anims.js?v=1796851360300"><\/script>');
-document.write('<script src="' + V2 + 'mario_rig.js?v=1796851360300"><\/script>');
-document.write('<script src="' + V2 + 'jpa.js?v=1796851360300"><\/script>');
-document.write('<script src="' + V2 + 'gesso.js?v=1796851360300"><\/script>');
-document.write('<script src="' + V2 + 'game.js?v=1796851360300"><\/script>');
-document.write('<script src="' + V2 + 'audio.js?v=1796851360300"><\/script>');
-document.write('<script src="' + V2 + 'hud.js?v=1796851360300"><\/script>');
+document.write('<script src="' + V2 + 'ghost.js?v=1796851661121"><\/script>');
+document.write('<script src="' + V2 + 'mario_anims.js?v=1796851661121"><\/script>');
+document.write('<script src="' + V2 + 'mario_rig.js?v=1796851661121"><\/script>');
+document.write('<script src="' + V2 + 'jpa.js?v=1796851661121"><\/script>');
+document.write('<script src="' + V2 + 'gesso.js?v=1796851661121"><\/script>');
+document.write('<script src="' + V2 + 'game.js?v=1796851661121"><\/script>');
+document.write('<script src="' + V2 + 'audio.js?v=1796851661121"><\/script>');
+document.write('<script src="' + V2 + 'hud.js?v=1796851661121"><\/script>');
 </script>
 <script>
 (() => {
@@ -6364,6 +6364,7 @@ document.write('<script src="' + V2 + 'hud.js?v=1796851360300"><\/script>');
   }
   const clampTrigger = (v) => (v <= 30 ? 0 : Math.min(v, 180) - 30);
   const s8 = (v) => Math.max(-128, Math.min(127, Math.round(v)));
+  const gcTrigInit = new Map();
   // the gamepad as the game reads it: a raw PADStatus (sticks s8 about ±100 at full tilt, as a GC
   // controller gives; triggers u8, the digital L/R at full press), then PADClamp
   function readLivePad() {
@@ -6380,7 +6381,11 @@ document.write('<script src="' + V2 + 'hud.js?v=1796851360300"><\/script>');
       // a GameCube adapter in PC mode (Mayflash / WUP-028 as DirectInput): 1 A, 2 B, 0 X, 3 Y,
       // 7 Z, 9 Start, 4/5 L/R digital, 12-15 D-pad; axes 0/1 the stick, 5/2 the C-stick, 3/4 L/R
       rx = A(0) * 127; ry = -A(1) * 127; cx = A(5) * 127; cy = -A(2) * 127;
-      tl = (A(3) + 1) * 127.5; tr = (A(4) + 1) * 127.5; dl = B(4); dr = B(5);
+      const k = p.id + ':' + p.index;
+      let ti = gcTrigInit.get(k); if (!ti) { ti = [false, false]; gcTrigInit.set(k, ti); }
+      const a3 = A(3), a4 = A(4);
+      if (a3 !== 0) ti[0] = true; if (a4 !== 0) ti[1] = true;
+      tl = ti[0] ? (a3 + 1) * 127.5 : 0; tr = ti[1] ? (a4 + 1) * 127.5 : 0; dl = B(4); dr = B(5);
       if (B(1)) bits |= 0x100; if (B(2)) bits |= 0x200; if (B(0)) bits |= 0x400; if (B(3)) bits |= 0x800;
       if (B(7)) bits |= 0x10; if (B(9)) bits |= 0x1000;
     } else {
@@ -9277,7 +9282,7 @@ void main() {
   }
   // ?bench: a hands-off timing run. Live play starts with a stand-in controller running Mario in a
   // wide circle; after 5 s it times 15 s of frames and shows where the time went.
-  const BUILD_STAMP = '1796851360300';
+  const BUILD_STAMP = '1796851661121';
   // "Report a problem" opens a new GitHub issue with what a report needs filled in. The reader sees
   // and can edit all of it before sending; nothing is sent from here.
   document.querySelectorAll('.reportLink').forEach((a) => a.addEventListener('click', () => {
