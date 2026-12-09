@@ -67,6 +67,7 @@ export class Water {
     /** viewer only (not game state): drops made so far (emitRequest) */
     emitted = 0;
     splashLog: { x: number; y: number; z: number; tick: number }[] = [];
+    private _wc: WallCheck = { center: [0, 0, 0], radius: 0, maxResults: 1, flags: IGNORE_WATER_THROUGH, results: [] };
     private splash(x: number, y: number, z: number) {
         const L = this.splashLog;
         while (L.length && L[0].tick < this.tick - 80) L.shift();
@@ -198,7 +199,9 @@ export class Water {
                     continue;
                 }
             }
-            const wc: WallCheck = { center: [P.x, FMA(this.size[i], 0.5, P.y), P.z], radius: this.size[i], maxResults: 1, flags: IGNORE_WATER_THROUGH, results: [] };
+            const wc = this._wc;
+            wc.center[0] = P.x; wc.center[1] = FMA(this.size[i], 0.5, P.y); wc.center[2] = P.z;
+            wc.radius = this.size[i]; wc.results.length = 0;
             if (this.w.col.checkWalls(wc)) {
                 const wall = wc.results[0];
                 if ((this.flag[i] & 0xF) === 2) { this.life[i] = 0; continue; }

@@ -268,7 +268,7 @@ export class Layer {
         const S = this.tasks.map((tasks, type) => ({ tasks, img: this.mgr.stampTex[type], clean: this.mgr.stampKind(type) === 0 })).filter((q) => q.tasks.length && q.img);
         const models = this.modelTasks;
         if (!S.length && !models.length) return;
-        if (S.every((q) => q.img!.raw && stampFormatOk(q.img!.raw.fmt)) && models.every((t) => t.m.gpu)) {
+        if (models.length && S.every((q) => q.img!.raw && stampFormatOk(q.img!.raw.fmt)) && models.every((t) => t.m.gpu)) {
             // the view (makeWorldToPollutionMtx) times each draw matrix, as viewCalc concatenates them
             const s = P.inv, V = [s, 0, 0, fr(-this.minX * s), 0, 0, s, fr(-this.minZ * s), 0, 0, 0, 0];
             const md = models.map((t) => ({ gm: t.m.gpu!, draw: t.rows.map((r) => concat(V, r, new Array(12))) }));
@@ -289,6 +289,13 @@ export class Layer {
                 const half = t.size >> 1, x1 = s16(t.x - half), z1 = s16(t.z - half), x2 = s16(t.x + half), z2 = s16(t.z + half);
                 if (x2 <= x1 || z2 <= z1) continue;
                 const W = img.w, H = img.h, cleanType = this.mgr.stampKind(type) === 0;
+                let zeroI = (img as any)._zeroI as boolean | undefined;
+                if (zeroI === undefined) {
+                    zeroI = true;
+                    for (let j = 0; j < img.i.length; j++) if (img.i[j] !== 0) { zeroI = false; break; }
+                    (img as any)._zeroI = zeroI;
+                }
+                const skipClean = cleanType && zeroI;
                 for (let z = Math.max(0, z1); z < Math.min(P.h, z2); z++) {
                     // the stamp shape (TEX0: 0..1 over the quad) at the pixel centre, GX_LINEAR / CLAMP
                     // (the stamp BTIs' filter) in the 7-bit fixed point of Dolphin's TextureSampler
@@ -296,6 +303,7 @@ export class Layer {
                     const ft = T & 0x7F, t0 = clampI(T >> 7, H), t1 = clampI((T >> 7) + 1, H);
                     for (let x = Math.max(0, x1); x < Math.min(P.w, x2); x++) {
                         const k = P.index(x, z), hgt = P.depth[k];
+                        if (skipClean && M[k] === 0) continue;
                         if (!(hgt > lo && hi > hgt)) continue;
                         const S = Math.trunc(((x + 0.5 - x1) / (x2 - x1)) * W * 128) - 64;
                         const fs = S & 0x7F, s0 = clampI(S >> 7, W), s1 = clampI((S >> 7) + 1, W);
